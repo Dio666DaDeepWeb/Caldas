@@ -43,7 +43,7 @@ internal sealed partial class Launcher:Window {
     public Launcher(Profile profile,bool testing) {
         p=profile;test=testing;
         Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Skin.xaml")});
-        Title="Caldas Launcher · 0.7.1 R1";FontFamily=new FontFamily("Segoe UI");FontSize=14;
+        Title="Caldas Launcher · 0.7.3 R1";FontFamily=new FontFamily("Segoe UI");FontSize=14;
         Background=Paint(BackgroundInk);Foreground=Paint(Bright);
         Width=Math.Min(1150,SystemParameters.WorkArea.Width-36);
         Height=Math.Min(785,SystemParameters.WorkArea.Height-30);
@@ -134,7 +134,7 @@ internal sealed partial class Launcher:Window {
         var msg=message.Length>0?message:working?T("Session in progress","Sessão em curso"):ok?T("Ready to play","Pronto para jogar"):T("Check your installation in Settings","Verifica a instalação nas Definições");
         var dot=Box(Gap(8,8),message.Length>0?Coral:ok?"#6EE2B2":"#FFBF71",5,0,Clear);
         dot.VerticalAlignment=VerticalAlignment.Center;
-        var footer=Pair(Line(dot,Gap(10),Text(msg,13,Dim)),Line(Text("CALDAS",11,Dim,true),Gap(9),Text("0.7.1  ·  R1",12,Dim),Gap(16),Text("·",16,Dim),Gap(16),IconText("\uE774",14,Dim),Gap(7),Text(p.PT?"PT":"EN",12,Dim,true)));
+        var footer=Pair(Line(dot,Gap(10),Text(msg,13,Dim)),Line(Text("CALDAS",11,Dim,true),Gap(9),Text("0.7.3  ·  R1",12,Dim),Gap(16),Text("·",16,Dim),Gap(16),IconText("\uE774",14,Dim),Gap(7),Text(p.PT?"PT":"EN",12,Dim,true)));
         footer.Margin=new Thickness(32,0,32,0);
         status.Content=new Border{BorderBrush=Paint(Stroke),BorderThickness=new Thickness(0,1,0,0),Child=footer};
     }
@@ -198,6 +198,7 @@ internal sealed partial class Launcher:Window {
         return g;
     }
     string ChoiceName(string key)=>key switch{
+        "mini"=>T("Compact","Compacto"),"auto"=>T("Automatic","Automático"),
         "en"=>"English","pt"=>"Português","default"=>T("Default","Predefinição"),
         "series-s"=>"Series S","series-x"=>"Series X","off"=>T("Off","Desligado"),"on"=>T("On","Ligado"),
         "dlss"=>"NVIDIA DLSS","fsr"=>"AMD FSR","xess"=>"Intel XeSS","boost"=>"Boost",
@@ -277,7 +278,7 @@ internal sealed partial class Launcher:Window {
         var gpu=Group(body,T("Caldas optimizations","Otimizações Caldas"));
         Switch(gpu,T("Reuse texture memory","Reutilizar memória de texturas"),"gaps",T("Place textures in compatible free space before allocating new blocks.","Usa espaço livre compatível antes de pedir mais blocos à placa gráfica."));
         Switch(gpu,T("Per-thread cache","Cache por thread"),"tls",T("Reuse recent texture size and alignment queries.","Reutiliza consultas recentes de tamanho e alinhamento."));
-        Select(gpu,T("Rendering workers","Threads de renderização"),"subrenderWorkers","5|6|7|8");
+        Select(gpu,T("Rendering workers","Threads de renderização"),"workerMode","auto|5|6|7|8");
         Switch(gpu,T("Lazy pipeline compilation","Compilação a pedido"),"lazyPipelines",T("Shorter startup may cause stutter in new areas.","O arranque mais rápido pode causar pausas ao visitar novas zonas."));
     }
     bool Ask(string text)=>MessageBox.Show(this,text,"Caldas",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
@@ -346,10 +347,15 @@ internal sealed partial class Launcher:Window {
     }
     void SettingsPage(StackPanel body) {
         var group=Group(body,T("Launcher","Lançador"));
-        Select(group,T("Language","Idioma"),"lang","en|pt",false,T("Changes the launcher only.","Altera apenas o idioma do lançador."));
+        Select(group,T("Language","Idioma"),"lang","en|pt",false,T("Applies to the launcher, F9 and pipeline progress.","Aplica-se ao lançador, ao F9 e à compilação de pipelines."));
         Switch(group,T("Minimize while playing","Minimizar durante o jogo"),"autoMinimize");
         Switch(group,T("Skip intro videos","Saltar vídeos de introdução"),"skipIntro");
-        Switch(group,T("Performance overlay","Painel de desempenho"),"perfOverlay",T("Press F9 in the game to change the view.","Usa F9 no jogo para alterar a vista."));
+        var hud=Group(body,T("In-game display","Painéis no jogo"));
+        Select(hud,T("F9 at launch","F9 ao iniciar"),"hudMode","off|mini|full",false,
+            T("Press F9 to cycle through compact, full and off.","Usa F9 para alternar entre compacto, completo e desligado."));
+        Select(hud,T("F9 size","Tamanho do F9"),"hudScale","default|75%|100%|125%|150%|175%|200%");
+        Switch(hud,T("Pipeline progress","Progresso dos pipelines"),"showPipelines",
+            T("Show the current batch and how many are left.","Mostra o lote atual e quantos faltam compilar."));
         var shaders=Group(body,T("Shader preparation","Preparação de shaders"));
         Select(shaders,T("Preparation mode","Modo de preparação"),"prepareMode","fast|balanced|full",false,
             T("Balanced uses the current graphics profile. Full takes longer.","O modo equilibrado usa o perfil gráfico atual. O completo demora mais."));

@@ -82,7 +82,9 @@ internal sealed class Profile {
             throw new IOException(T("This is already your active profile.","Este já é o teu perfil ativo."));
         Restore(source,true);
     }
+    readonly bool testing;
     public Profile(string? test=null) {
+        testing=test!=null;
         var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var original=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"app.skuza.vodka");
         string config=Path.Combine(original,"launcher-config.json");
@@ -96,7 +98,7 @@ internal sealed class Profile {
         Shaders=Path.Combine(AppContext.BaseDirectory,"runtime","shader-replace");
         foreach(var d in new[]{Root,Data,Mods,Logs,Snapshots,Cache}){Directory.CreateDirectory(d);Plain(d);}
         JsonElement configRoot=default;
-        if(File.Exists(config))try {configRoot=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(config));}catch(JsonException){}
+        if(!testing&&File.Exists(config))try {configRoot=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(config));}catch(JsonException){}
         string Read(string section,string name,string def) {
             if(configRoot.ValueKind==JsonValueKind.Object && configRoot.TryGetProperty(section,out var sect)
                 && sect.ValueKind==JsonValueKind.Object && sect.TryGetProperty(name,out var val)
@@ -106,20 +108,34 @@ internal sealed class Profile {
         var normal=Path.Combine(original,"data");
         var configured=Read("paths","dataDir",normal);
         var installed=Path.GetDirectoryName(Read("paths","larpExe",Path.Combine(local,"VODKA","vodka.exe")))??"";
-        Original=FindProfile(configured,normal,Path.Combine(installed,"data"),Path.Combine(local,"VODKA","data"))
+        Original=testing ? Path.Combine(Root,"fixture-profile") : FindProfile(configured,normal,Path.Combine(installed,"data"),Path.Combine(local,"VODKA","data"))
             ??Path.Combine(normal,"7952987A");
         if(File.Exists(Prefs)) values=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(Prefs))??new();
         else {
             values["game"]=Read("paths","gameDir","");
             values["lib"]=Path.GetDirectoryName(Read("paths","larpExe",Path.Combine(local,"VODKA","vodka.exe")))??"";
+            if(testing) {
+                values["game"]=Path.Combine(Root,"fixture-game");
+                values["lib"]=Path.Combine(Root,"fixture-lib");
+                foreach(var f in new[]{Path.Combine(Game,"game_scarlett_master.exe"),Path.Combine(Lib,"D3D12","D3D12Core.dll"),Path.Combine(Lib,"SDL3.dll")}) {
+                    Directory.CreateDirectory(Path.GetDirectoryName(f)!);
+                    File.WriteAllText(f,"test fixture");
+                }
+            }
             foreach(var pair in new[]{("console","series-s"),("resolution","1920x1080"),("dlssPreset","default"),("subrenderWorkers","8")})
                 values[pair.Item1]=Read("launch",pair.Item1,pair.Item2);
             foreach(var key in new[]{"skipIntro","autoMinimize","perfOverlay","vsync","asyncCompute","lazyPipelines","allowTearing"})
                 values[key]=Read("launch",key,key is "autoMinimize" or "skipIntro"?"true":"false").ToLowerInvariant()=="true"?"1":"0";
             values["gaps"]=values["tls"]=values["autoBackup"]="1";
             values["lang"]="en";
+            values["workerMode"]="auto";
+            values["hudMode"]="mini";
             Set("mods","0");
         }
+        values.TryAdd("workerMode", Get("subrenderWorkers","auto"));
+        values.TryAdd("hudMode", On("perfOverlay")?"mini":"off");
+        values.TryAdd("showPipelines","1");
+        values.TryAdd("hudScale","default");
         if(Get("prepareMode") is not ("fast" or "balanced" or "full"))values["prepareMode"]="balanced";
         if(!Directory.Exists(Title)) {
             string temp=Path.Combine(Data,"initial-"+Guid.NewGuid().ToString("N"));
@@ -172,7 +188,7 @@ internal sealed class Profile {
         return dest;
     }
     public void Restore(string src,bool progressOnly=false) {
-        if(Playing())throw new IOException(T("Close the game before restoring saves.","Fecha o jogo antes de repor saves."));
+        if(!testing&&Playing())throw new IOException(T("Close the game before restoring saves.","Fecha o jogo antes de repor saves."));
         if(!Directory.Exists(Path.Combine(src,"saves")) && !Directory.Exists(Path.Combine(src,"storage")))
             throw new IOException(T("This snapshot has no save data.","Esta cópia não contém progresso."));
         Plain(src);Plain(Title);
@@ -230,9 +246,12 @@ internal sealed class Profile {
     public ProcessStartInfo Command(bool verify,bool prepare=false) {
         var missing=Problems();
         if(missing.Length>0)throw new IOException(string.Join("\n",missing));
+        foreach(var ext in new[]{"cbvs","srvs","tsrvs","tuavs"})
+            if(Directory.EnumerateFiles(Shaders,"*."+ext).Count()<4)
+                throw new IOException(T("Incomplete shader package. Extract the entire ZIP.","Shaders incompletos. Extrai o ZIP completo."));
         var bins=Path.Combine(Root,"bin");
         Directory.CreateDirectory(bins);Plain(bins);
-        var bin=Path.Combine(bins,"0.7.1-r1");
+        var bin=Path.Combine(bins,"0.7.3-r1");
         Directory.CreateDirectory(Path.Combine(bin,"D3D12"));Plain(bin);Plain(Path.Combine(bin,"D3D12"));
         var exe=Path.Combine(bin,"vodka.exe");
         Stage(Engine,exe);
@@ -247,8 +266,13 @@ internal sealed class Profile {
         E("GAME_DIR",Game);E("DATA_DIR",Data);E("CACHE_DIR",Cache);E("SHADER_REPLACE",Shaders);E("LOG","info");env["NO_COLOR"]="1";
         foreach(var dir in new[]{"dlss","fsr","xess","streamline"})E(dir.ToUpperInvariant()+(dir=="streamline"?"_DIR":"_PATH"),Path.Combine(Lib,dir));
         E("TEX_LOCAL_INFO",Get("tls"));E("TEX_REUSE_GAPS",Get("gaps"));
-        E("RESOLUTION",Get("resolution"));E("RT","hardware");E("SUBRENDER_WORKERS",Get("subrenderWorkers"));
-        E("PERF_OVERLAY",Get("perfOverlay"));E("LAZY_PIPELINES",Get("lazyPipelines"));
+        E("RESOLUTION",Get("resolution"));E("RT","hardware");
+        if(Get("workerMode")!="auto")E("SUBRENDER_WORKERS",Get("workerMode"));
+        env["CALDAS_LANGUAGE"]=PT?"pt":"en";
+        E("PERF_OVERLAY",Get("hudMode") switch{"mini"=>"mini","full"=>"1",_=>"0"});
+        if(Get("hudScale")!="default")E("PANEL_SCALE",Get("hudScale"));
+        if(!On("showPipelines"))E("HIDE_PIPELINE_BANNER","1");
+        E("LAZY_PIPELINES",Get("lazyPipelines"));
         if(!On("asyncCompute"))E("ASYNC_COMPUTE","0");
         if(!On("allowTearing"))E("NO_TEARING","1");
         if(On("vsync"))E("VSYNC","1");
@@ -270,6 +294,7 @@ internal sealed class Profile {
         return p;
     }
     public async Task<string> Run(bool verify,bool prepare=false,IProgress<string>? progress=null) {
+        if(testing)throw new InvalidOperationException("Self-test cannot start the runtime.");
         var info=Command(verify,prepare);
         if(!verify && !prepare && On("autoBackup"))Backup("auto");
         var log=Path.Combine(Logs,DateTime.Now.ToString("yyyyMMdd-HHmmssfff")+(prepare?"-shaders":verify?"-check":"-play")+".log");

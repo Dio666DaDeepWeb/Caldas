@@ -6,7 +6,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Threading;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Controls.Primitives;
 using System.Windows.Automation;
 using System.Collections.Generic;
@@ -100,6 +99,13 @@ internal sealed partial class Launcher {
                 && prep.Environment["LARP_NO_MODS"]=="1" && prep.Environment["LARP_CACHE_DIR"]==p.Cache
                 && prep.Environment["LARP_RESOLUTION"]==launch.Environment["LARP_RESOLUTION"],"shader plan "+mode);
         }
-        Task.Run(()=>p.Run(true)).GetAwaiter().GetResult();
+        Assert(launch.Environment["CALDAS_LANGUAGE"]=="en"&&launch.Environment["LARP_PERF_OVERLAY"]=="mini"
+            &&!launch.Environment.ContainsKey("LARP_SUBRENDER_WORKERS")&&!launch.Environment.ContainsKey("LARP_HIDE_PIPELINE_BANNER"),"default HUD");
+        p.Set("lang","pt");p.Set("hudMode","full");p.Set("hudScale","125%");p.Set("showPipelines","0");p.Set("workerMode","6");
+        var env=new Profile(dir).Command(false).Environment;
+        Assert(env["CALDAS_LANGUAGE"]=="pt"&&env["LARP_PERF_OVERLAY"]=="1"&&env["LARP_PANEL_SCALE"]=="125%"
+            &&env["LARP_SUBRENDER_WORKERS"]=="6"&&env["LARP_HIDE_PIPELINE_BANNER"]=="1","custom HUD");
+        p.Set("hudMode","off");Assert(p.Command(false).Environment["LARP_PERF_OVERLAY"]=="0","hidden HUD");
+        Assert(File.ReadAllText(p.Ini)==original,"HUD must preserve picture settings");
     }
 }

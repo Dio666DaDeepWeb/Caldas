@@ -17,6 +17,7 @@
 
 mod font;
 pub mod perf;
+pub(crate) mod caldas;
 
 use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -426,7 +427,13 @@ fn palette() -> &'static OverlayPalette {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(|s| OverlayPalette::parse(&s))
-            .unwrap_or(OverlayPalette::EMBER)
+            .unwrap_or(OverlayPalette {
+                bg: [16, 17, 20], bg_elevated: [31, 33, 40], surface: [47, 51, 62],
+                border: [57, 60, 70], border_strong: [80, 84, 99],
+                fg: [250, 250, 252], fg_muted: [184, 191, 208],
+                accent: [255, 152, 110], ok: [110, 226, 189], warn: [255, 199, 98],
+                ..OverlayPalette::EMBER
+            })
     })
 }
 
@@ -574,6 +581,20 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         match &row.band {
             Band::Title => {
                 fill(one, y0, width - one, y1, p.bg_elevated);
+                if row.spans.first().is_some_and(|s| s.column == 3 && s.text == "CALDAS") {
+                    // Three slanted strokes of the launcher mark, rasterized at native HUD scale.
+                    let x = look.margin;
+                    for i in 0..20u32 {
+                        let shift = i.abs_diff(10);
+                        let (end, colour) = match i {
+                            0..=4 => (29 - i, p.accent),
+                            8..=11 => (29 - i, [255, 116, 105]),
+                            15..=19 => (36 - i, [250, 78, 118]),
+                            _ => (shift + 6, [255, 116, 105]),
+                        };
+                        fill(px(x + shift), px(y + 7 + i), px(x + end), px(y + 8 + i), colour);
+                    }
+                }
                 fill(one, y1.saturating_sub(one), width - one, y1, p.border);
             }
             Band::Selected | Band::Slider { selected: true, .. } => {

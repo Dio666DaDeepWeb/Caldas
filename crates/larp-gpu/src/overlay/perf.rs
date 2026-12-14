@@ -339,6 +339,7 @@ mod sampler {
     use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
     use std::time::{Duration, Instant};
 
+    use super::super::caldas::{self, tr};
     use super::super::{Band, CornerOutput, Panel, Place as OverlayPlace, Prepared, Row, Span, Tone, mark_shown, prepare_corner};
     use crate::hostmem::{Place, Pool};
     use super::{BUSY, COPIED, Ordering, PRESENTS, Size, TOGGLES, toggles};
@@ -599,6 +600,14 @@ mod sampler {
         }
     }
 
+    fn compact_memory(rows: &mut Vec<Row>, used: u64, budget: u64) {
+        if budget == 0 { return; }
+        let hot = used > budget;
+        let colour = if hot { [255, 104, 119] } else { super::super::ok_rgb() };
+        rows.push(line("VRAM", format!("{:.2} / {:.2} GiB", gb(used), gb(budget)), Tone::Rgb(colour)));
+        rows.push(caldas::meter(used, budget, colour, 3));
+    }
+
     /// A frame time as the rate it makes and itself, in the columns every
     /// such row shares: "<rate> fps  <time> ms", the time with a decimal
     /// under 100 ms.
@@ -618,11 +627,15 @@ mod sampler {
             Some(target) => {
                 // Keep both figures within four columns, even on cards over 99 GB.
                 let precision = usize::from(used.max(target) < 99.95);
-                format!("used {used:.precision$}  target {target:.precision$} GB")
+                if caldas::pt() {
+                    format!("uso {used:.precision$}  alvo {target:.precision$} GB")
+                } else {
+                    format!("used {used:.precision$}  target {target:.precision$} GB")
+                }
             }
-            None => format!("used {used:.1} GB"),
+            None => format!("{} {used:.1} GB", tr("used", "uso")),
         };
-        [line("VRAM", usage, tone), line("DXGI budget", format!("{:.1} GB", gb(budget)), Tone::Value)]
+        [line("VRAM", usage, tone), line(tr("DXGI budget", "Limite DXGI"), format!("{:.1} GB", gb(budget)), Tone::Value)]
     }
 
     /// A size as the pools' rows give it: GB with a decimal from 1 GB on,
@@ -651,6 +664,26 @@ mod sampler {
         }
     }
 
+    fn pool_name(pool: Pool) -> &'static str {
+        if !caldas::pt() { return pool.name(); }
+        match pool {
+            Pool::Streamed => "Texturas em fluxo",
+            Pool::Textures => "Texturas",
+            Pool::Copies => "Copias do jogo",
+            Pool::FedHeap => "Memoria grafica",
+            Pool::Geometry => "Geometria",
+            Pool::RayTracing => "Ray tracing",
+            Pool::Bind => "Tabelas temporarias",
+            Pool::FrameGen => "Fotogramas gerados",
+            Pool::Sharpen => "Nitidez",
+            Pool::RayReconstruction => "Reconstrucao de raios",
+            Pool::Upload => "Envios",
+            Pool::ReadBack => "Leituras",
+            Pool::Diagnostics => "Diagnostico",
+            Pool::AliasPool => "Memoria partilhada",
+        }
+    }
+
     /// A pool with less than this on the card has no row of its own.
     const ROW_LEAST: u64 = 64 << 20;
 
@@ -668,9 +701,9 @@ mod sampler {
         let unnamed_c = super::super::unnamed_rgb();
         let a = crate::hostmem::now();
         let mut parts: Vec<(&str, u64, [u8; 3])> =
-            a.largest(Place::Card).into_iter().map(|(p, bytes)| (p.name(), bytes, colour(p))).collect();
+            a.largest(Place::Card).into_iter().map(|(p, bytes)| (pool_name(p), bytes, colour(p))).collect();
         if a.free[Place::Card as usize] > 0 {
-            parts.push(("heaps' free space", a.free[Place::Card as usize], free));
+            parts.push((tr("heaps' free space", "Espaco livre"), a.free[Place::Card as usize], free));
         }
         parts.sort_by_key(|&(_, bytes, _)| std::cmp::Reverse(bytes));
         let named = a.total(Place::Card);
@@ -685,12 +718,12 @@ mod sampler {
         rows.push(meter(stacked, Some(share(budget)), 4));
         if unnamed > 0 {
             let at = parts.iter().position(|p| p.1 < unnamed).unwrap_or(parts.len());
-            parts.insert(at, ("named by no pool", unnamed, unnamed_c));
+            parts.insert(at, (tr("named by no pool", "Sem grupo"), unnamed, unnamed_c));
         }
         let small: u64 = parts.iter().filter(|p| p.1 < ROW_LEAST).map(|p| p.1).sum();
         parts.retain(|p| p.1 >= ROW_LEAST);
         if small > 0 {
-            parts.push(("the smaller ones", small, other));
+            parts.push((tr("the smaller ones", "Outros grupos"), small, other));
         }
         for (name, bytes, c) in parts {
             // The remainder's name in the panel's dim tone: its colour is
@@ -705,7 +738,7 @@ mod sampler {
     impl Sampler {
         fn panel(&self) -> Panel {
             // The title's frames: the last second's rate, large, and its
-            // frame time; after the rate, in brackets, what the swap chain
+            // frame time; a separate row shows what the swap chain
             // was given while frame generation runs.
             let each = crate::dlssfg::generated_each();
             let xess = crate::xefg::status().map(|(_, shown_each)| shown_each);
@@ -728,35 +761,42 @@ mod sampler {
                 (n, sum) = (n + 1, sum + ms);
             }
             let longest = self.times.iter().copied().fold(0.0f32, f32::max);
+            let simple = Size::of(self.toggles) == Size::Simple;
+            let mut rows = vec![caldas::title(COLUMNS, if simple {
+                tr("F9 / LIVE", "F9 / RESUMO")
+            } else {
+                tr("F9 / DETAILS", "F9 / DETALHES")
+            })];
             let mut head = Vec::new();
-            if n > 0 {
+            if n > 0 && sum > 0.0 {
                 let rate = format!("{:.0}", n as f32 * 1000.0 / sum);
-                let mut after = rate.chars().count() as u16 * 2 + 1;
+                let after = rate.len() as u16 * 2 + 1;
                 head.push(span(0, rate, Tone::Heading));
-                if let Some(shown) = shown {
-                    let shown = format!("({shown:.0})");
-                    let width = shown.chars().count() as u16;
-                    head.push(span(after, shown, Tone::Rgb(super::super::ok_rgb())));
-                    after += width + 1;
-                }
-                head.push(span(after, "fps", Tone::Dim));
+                head.push(span(after, "FPS", Tone::Value));
                 head.push(right(format!("{:.1} ms", sum / n as f32), Tone::Value));
             } else {
                 head.push(span(0, "-", Tone::Dim));
-                head.push(span(3, "fps", Tone::Dim));
+                head.push(span(3, "FPS", Tone::Dim));
             }
-            let mut rows = vec![Row { band: Band::Head, spans: head }];
+            rows.push(Row { band: Band::Head, spans: head });
+            if let Some(shown) = shown {
+                rows.push(line(tr("Output incl. FG", "Saida com FG"), format!("{shown:.0} FPS"), Tone::Now));
+            }
             if let Some([rw, rh, ow, oh]) = crate::dlss::dispatch_sizes() {
-                rows.push(line("Render", format!("{rw}x{rh} > {ow}x{oh}"), Tone::Value));
+                rows.push(line("Render", format!("{rw}x{rh} > {ow}x{oh}"), Tone::Text));
             }
-            if Size::of(self.toggles) == Size::Simple {
+            if simple {
                 if let Some([one, _, _]) = super::frame_lows(self.minute.iter().copied()) {
-                    rows.push(line("1% low", rate_and_time(one), Tone::Value));
+                    rows.push(line("1% low", rate_and_time(one), Tone::Text));
                 } else {
                     rows.push(line("1% low", "-", Tone::Dim));
                 }
+                if let Some(f) = crate::cardmem::figures() {
+                    compact_memory(&mut rows, f.used, f.budget);
+                }
                 return Panel { columns: COLUMNS, rows };
             }
+            rows.push(line(tr("Frame time", "Tempo por frame"), tr("60 s lows", "Min. 60 s"), Tone::Text));
             // The frames' times, a bar each, the top of the graph the
             // longest (at least 33.3 ms, a frame at 30 fps); one more than
             // half again as long as the median is a hitch.
@@ -768,7 +808,7 @@ mod sampler {
                 .times
                 .iter()
                 .map(|&ms| {
-                    let tone = if ms > 1.5 * median { Tone::Fixed } else { Tone::Value };
+                    let tone = if ms > 1.5 * median { Tone::Rgb([255, 106, 122]) } else { Tone::Now };
                     ((ms / top * 255.0).clamp(0.0, 255.0) as u8, tone)
                 })
                 .collect();
@@ -782,13 +822,14 @@ mod sampler {
             if let Some([one, tenth, longest]) = super::frame_lows(self.minute.iter().copied()) {
                 rows.push(line("1% low", rate_and_time(one), Tone::Value));
                 rows.push(line("0.1% low", rate_and_time(tenth), Tone::Value));
-                rows.push(line("longest", rate_and_time(longest), Tone::Dim));
+                rows.push(line(tr("Longest", "Mais lento"), rate_and_time(longest), Tone::Dim));
             } else {
-                for label in ["1% low", "0.1% low", "longest"] {
+                for label in ["1% low", "0.1% low", tr("Longest", "Mais lento")] {
                     rows.push(line(label, "-", Tone::Dim));
                 }
             }
             // The card's last second, from the frame line.
+            rows.push(Row { band: Band::Rule, spans: vec![] });
             let [busy, copied] = [&BUSY, &COPIED].map(|v| f32::from_bits(v.load(Ordering::Relaxed)));
             if !busy.is_nan() {
                 rows.push(line("GPU", format!("{busy:.0}%  {copied:.0} MB/frame"), Tone::Value));
@@ -800,9 +841,9 @@ mod sampler {
                 rows.push(line("CPU", format!("{own:.0}%  PC {pc:.0}%"), tone));
                 if let Some(busiest) = busiest {
                     let tone = if busiest >= 90.0 { Tone::Fixed } else { Tone::Value };
-                    rows.push(line("busiest thread", format!("{busiest:.0}%"), tone));
+                    rows.push(line(tr("Busiest thread", "Thread ocupada"), format!("{busiest:.0}%"), tone));
                 } else {
-                    rows.push(line("busiest thread", "-", Tone::Dim));
+                    rows.push(line(tr("Busiest thread", "Thread ocupada"), "-", Tone::Dim));
                 }
             }
             // Memory: the process's private memory in the PC's physical
@@ -818,7 +859,7 @@ mod sampler {
                 memory(&mut rows, g[0][0], g[0][1]);
                 if g[1][1] >= 1 << 29 {
                     let tone = if g[1][1] > g[1][0] { Tone::Fixed } else { Tone::Value };
-                    rows.push(line("shared", format!("{:.1} / {:.1} GB", gb(g[1][1]), gb(g[1][0])), tone));
+                    rows.push(line(tr("Shared", "Partilhada"), format!("{:.1} / {:.1} GB", gb(g[1][1]), gb(g[1][0])), tone));
                 }
             }
             // Reflex 2 Frame Warp metrics (only shown in the expanded panel when enabled).
@@ -831,9 +872,11 @@ mod sampler {
             // made, those being made now and those queued behind them (the
             // queue's count holds both).
             let [made, loaded, making, waiting] = crate::pipeline::host_counts();
-            rows.push(line("pipelines", format!("{}", made + loaded), Tone::Value));
+            rows.push(Row { band: Band::Rule, spans: vec![] });
+            rows.push(line(tr("Heap reuses", "Reutilizacoes"), crate::texheap::gap_hits().to_string(), Tone::Now));
+            rows.push(line("Pipelines", format!("{}", made + loaded), Tone::Value));
             if waiting > 0 {
-                rows.push(line("compiling", format!("{making} now, {} queued", waiting.saturating_sub(making)), Tone::Fixed));
+                rows.push(line(tr("Active / queue", "Ativos / fila"), format!("{making} / {}", waiting.saturating_sub(making)), Tone::Fixed));
             }
             Panel { columns: COLUMNS, rows }
         }
@@ -867,10 +910,32 @@ mod sampler {
         use crate::framewarp::OverlayStats;
 
         #[test]
+        fn caldas_preview_checks_layout() {
+            let mut sample = Sampler::new(Size::Simple as u32, Instant::now());
+            sample.minute.extend([20.0; 119]);
+            sample.minute.push_back(44.0);
+            let mut panel = sample.panel();
+            panel.rows.insert(2, line(tr("Output incl. FG", "Saida com FG"), "98 FPS", Tone::Now));
+            panel.rows.insert(3, line("Render", "1120x624 > 1920x1080", Tone::Text));
+            // Replace any live adapter sample with deterministic fixture values.
+            panel.rows.truncate(5);
+            compact_memory(&mut panel.rows, 5937 << 20, 6807 << 20);
+            for row in &panel.rows {
+                let mut end = 0;
+                for (i, s) in row.spans.iter().enumerate() {
+                    assert!(s.column >= end);
+                    end = s.column + s.text.len() as u16 * if row.band == Band::Head && i == 0 { 2 } else { 1 };
+                    assert!(end <= COLUMNS);
+                }
+            }
+            caldas::preview(&panel, if caldas::pt() { "f9-pt" } else { "f9-en" });
+        }
+
+        #[test]
         fn vram_rows_distinguish_target_from_dxgi_budget() {
             let rows = vram_rows(10 << 30, Some(8 << 30), 9 << 30);
             assert_eq!(rows[0], line("VRAM", "used 10.0  target 8.0 GB", Tone::Fixed));
-            assert_eq!(rows[1], line("DXGI budget", "9.0 GB", Tone::Value));
+            assert_eq!(rows[1], line(tr("DXGI budget", "Limite DXGI"), "9.0 GB", Tone::Value));
             let rows = vram_rows(9 << 30, Some(8 << 30), 9 << 30);
             assert_eq!(rows[0].spans[1].tone, Tone::Value);
             let rows = vram_rows(8 << 30, None, 9 << 30);
@@ -897,7 +962,7 @@ mod sampler {
             s.minute.extend([5.0; 120]);
             s.times.extend([5.0; GRAPH]);
             let panel = s.panel();
-            let head = &panel.rows[0].spans;
+            let head = &panel.rows[1].spans;
             assert_eq!(head[0].text, "160");
             assert_eq!(head.last().unwrap().text, "6.2 ms");
 
@@ -905,7 +970,7 @@ mod sampler {
             s.minute = VecDeque::from([20.0, 30.0]);
             s.times.clone_from(&s.minute);
             let panel = s.panel();
-            assert_eq!(panel.rows[0].spans[0].text, "40");
+            assert_eq!(panel.rows[1].spans[0].text, "40");
         }
 
         #[test]

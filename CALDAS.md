@@ -1,10 +1,16 @@
-# Caldas 0.7.1 R1
+# Caldas 0.7.3 R1
 
-Versão comunitária independente baseada no [VODKA 0.7.1 de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/0585b4086b34ce767e0e2e16274ddab240ceba9a). Alterações de 14 de dezembro de 2026. Licença GPL-3.0-or-later. Os créditos originais estão em UPSTREAM.md e nos avisos das dependências.
+Versão comunitária independente baseada no [VODKA 0.7.3 de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/8ae22b02f19c15bf0da60a8f0d4fb076004e88f7). Alterações de 14 de dezembro de 2026. Licença GPL-3.0-or-later. Os créditos originais estão em UPSTREAM.md e nos avisos das dependências.
 
 O pacote inclui o lançador Caldas, o motor e os shaders de substituição compilados a partir do código do projeto. O utilizador fornece o jogo e as bibliotecas proprietárias. A primeira utilização pode renovar a cache de shaders. Não é preciso apagá-la. Consulta Launcher.md no pacote ou caldas-launcher/README.md no código-fonte.
 
-## Resultados de laboratório
+## Pré-lançamento 0.7.3 R1
+
+O Caldas integra o VODKA 0.7.3 com as alterações de alocação de texturas, cache e preparação dos comandos de desenho. O F9 separa os FPS renderizados da taxa de saída com geração de fotogramas, quando disponível. O painel de compilação mostra o progresso do lote atual. As pré-visualizações usam dados simulados.
+
+Passaram 1161 testes Rust em cinco pacotes, com 42 ignorados. O autoteste do lançador usa ficheiros fictícios. Não houve sessão de jogo. Faltam comparar os FPS, a VRAM e a qualidade visual no mesmo percurso. Os 96 shaders DXIL foram compilados localmente com DXC 1.9. O pacote inclui também os 86 ficheiros auxiliares da versão de origem.
+
+## Histórico de laboratório da versão 0.7.1 R1
 
 Teste sintético na GeForce RTX 5060 de 8 GB. A e B usaram o mesmo código C++ e os mesmos descritores. A desativou as duas alterações de alocação. B ativou ambas. Cada execução criou recursos Direct3D 12 sem desenhar uma cena.
 
@@ -47,13 +53,13 @@ A mediana usa amostras de FPS reportados pelo motor com pelo menos 3000 chamadas
 Em Windows x64 usa as ferramentas de compilação indicadas em UPSTREAM.md, incluindo DXC e Visual Studio com C++, e instala o SDK .NET 8 e Python 3.10+. Na raiz do código, executa estes comandos numa consola de desenvolvimento x64.
 
 ```powershell
-cargo test --locked -p larp-core -p larp-gpu -p larp-pipeline -p larp --lib --bins -- --test-threads=1
+cargo test --locked -p larp-core -p larp-gpu -p larp-pipeline -p larp -p larp-formats --lib --bins -- --test-threads=1
 cl /nologo /std:c++17 /EHsc /O2 /MD /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR /DNDEBUG scripts\tests\texture-bench.cpp crates\larp-gpu\d3d12ma\D3D12MemAlloc.cpp /Fe:bench.exe /link d3d12.lib dxgi.lib dxguid.lib
 .\bench.exe
 python -I scripts\build-caldas.py
 ```
 
-O último comando cria uma distribuição de teste em `dist/Caldas-0.7.1`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.7.1-0585b40-r1`.
+O último comando cria uma distribuição de teste em `dist/Caldas-0.7.3`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.7.3-8ae22b0-r1`.
 
 Para isolar regressões no runtime, define `LARP_TEX_LOCAL_INFO=0` ou `LARP_TEX_REUSE_GAPS=0` antes de o iniciar diretamente. Os dois valores a zero repõem a política anterior. O comparador configura ambos automaticamente.
 

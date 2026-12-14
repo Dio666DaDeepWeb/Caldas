@@ -1,11 +1,12 @@
-# Caldas 0.7.1 R1 · Windows x64
+# Caldas 0.7.3 R1 · Windows x64
 
 ## English
 
-Extract the full Windows ZIP to a new folder. Keep **Caldas.exe** beside **runtime**. Close the game and any earlier launcher first. The desktop app needs the .NET 8 Desktop Runtime x64, your VODKA 0.7.1 runtime libraries and your own game files. The target CPU is x86-64-v3. The cover and tile are loaded from your local installation.
+Extract the full Windows ZIP to a new folder. Keep **Caldas.exe** beside **runtime**. Close the game and any earlier launcher first. The desktop app needs the .NET 8 Desktop Runtime x64, your VODKA 0.7.3 runtime libraries and your own game files. The target CPU is x86-64-v3. The cover and tile are loaded from your local installation.
 
 - **Settings → Installation** detects the game folder and runtime libraries. Select them manually if needed. **Verify** checks the modules without starting gameplay.
-- **Settings → Language** starts in English and remembers your selection. This changes the launcher language only.
+- **Settings → Language** starts in English and remembers your selection. This also sets the F9 and pipeline language on the next launch.
+- **Settings → In-game display** sets the F9 view, size and pipeline visibility. New profiles start in compact mode and use automatic worker selection. Old profiles keep their worker count and whether F9 was hidden. F9 cycles compact, full and hidden. The progress bar covers the current pipeline batch.
 - **Settings → Prepare shaders** can warm the cache before playing. Fast translates shaders, Balanced also uses draw history and Full requests every available pipeline. The first run may take longer after this upgrade.
 - **Graphics** applies changes on the next launch. Default clears a picture override. Press F9 during play for the performance overlay.
 - **Mods** imports native DLL and ASI plugins disabled. Enable an individual plugin and the master switch to use it. Only enable trusted files. They run with your Windows account permissions.
@@ -14,9 +15,10 @@ Extract the full Windows ZIP to a new folder. Keep **Caldas.exe** beside **runti
 
 ## Português
 
-Extrai o ZIP completo para uma pasta nova. Mantém **Caldas.exe** ao lado de **runtime**. Fecha o jogo e o lançador anterior. Precisas do .NET 8 Desktop Runtime x64, das bibliotecas do VODKA 0.7.1, de um processador compatível com x86-64-v3 e dos teus ficheiros do jogo. A capa e o ícone são lidos da instalação local.
+Extrai o ZIP completo para uma pasta nova. Mantém **Caldas.exe** ao lado de **runtime**. Fecha o jogo e o lançador anterior. Precisas do .NET 8 Desktop Runtime x64, das bibliotecas do VODKA 0.7.3, de um processador compatível com x86-64-v3 e dos teus ficheiros do jogo. A capa e o ícone são lidos da instalação local.
 
-- Muda o idioma em **Settings → Language → Português**. Volta a inglês em **Definições → Idioma → English**. O idioma do jogo é independente.
+- Muda o idioma em **Settings → Language → Português**. Volta a inglês em **Definições → Idioma → English**. O F9 e a compilação seguem o idioma do lançador no próximo arranque. O idioma do jogo é independente.
+- Em **Definições → Painéis no jogo**, escolhe a vista inicial, o tamanho do F9 e a visibilidade do progresso. F9 alterna entre compacto, completo e desligado. A barra indica o progresso do lote atual. Os perfis novos começam na vista compacta e com seleção automática de threads. Os anteriores mantêm o número de threads e a visibilidade inicial do F9.
 - Em **Definições → Instalação**, confirma as pastas e escolhe **Verificar**. Para preparar a cache antes de jogar, escolhe **Preparar shaders**. O modo equilibrado usa o histórico de desenho. O modo completo pode demorar mais.
 - **Gráficos** guarda as opções para o próximo arranque. F9 muda a vista do painel de desempenho.
 - **Mods** importa os plugins desativados. Ativa apenas ficheiros de confiança, tanto no interruptor individual como no geral.
@@ -30,6 +32,6 @@ As cópias de segurança não expiram. Controla o espaço livre e mantém as pas
 
 ## Build and tests
 
-Use the .NET 8 SDK and `dotnet publish Caldas.csproj -c Release -o bin/desktop` in the launcher directory. For the complete package see CALDAS.md. Run `Caldas.exe --selftest` in a disposable, writable test folder with the adjacent runtime. The test copies local saves, renders both languages, checks settings, plugins, restore and import, and performs a module preflight. Keep its output private.
+Use the .NET 8 SDK and `dotnet publish Caldas.csproj -c Release -o bin/desktop` in the launcher directory. For the complete package see CALDAS.md. Run `Caldas.exe --selftest` in a disposable, writable test folder with the adjacent runtime. The test renders both languages, verifies launch options and exercises settings, plugins, restore and import using synthetic files. It cannot start the runtime.
 
-Caldas desktop interface, 14 December 2026. GPL-3.0-or-later. Based on [VODKA 0.7.1](https://github.com/skuza-oss/vodka/releases/tag/v0.7.1). See LICENSE and the upstream credits.
+Caldas desktop interface, 14 December 2026. GPL-3.0-or-later. Based on [VODKA 0.7.3](https://github.com/skuza-oss/vodka/releases/tag/v0.7.3). See LICENSE and the upstream credits.
