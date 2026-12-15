@@ -58,6 +58,9 @@ internal sealed partial class Launcher {
         Walk<ComboBox>(page).First().SelectedIndex=1;
         Assert(p.PT&&new Profile(dir).PT,"Portuguese persistence");
         for(int n=0;n<5;n++){Go(n);Capture(dir,"pt-"+n);}
+        Go(1);Capture(dir,"pt-gfx",910,645);
+        ((ScrollViewer)page.Content).ScrollToBottom();Capture(dir,"pt-performance",910,645);
+        Go(4);Capture(dir,"pt-settings");
         Walk<ComboBox>(page).First().SelectedIndex=0;
         Assert(!p.PT&& !new Profile(dir).PT,"English persistence");
         Go(1);Capture(dir,"small-graphics",910,645);
@@ -90,6 +93,13 @@ internal sealed partial class Launcher {
         p.ToggleMod(p.Plugins().Single());Assert(!p.On("mods"),"master");
         Go(0);Capture(dir,"small",910,645);
         var launch=p.Command(false);
+        Assert(launch.Environment["CALDAS_BATCH_STATE"]=="1","default command batching");
+        p.Set("batchState","0");
+        var single=new Profile(dir).Command(false).Environment;
+        Assert(single["CALDAS_BATCH_STATE"]=="0" && launch.Environment
+            .Where(k=>k.Key.StartsWith("LARP_")).All(k=>single[k.Key]==k.Value)
+            && File.ReadAllText(p.Ini)==original,"batching switch preserves graphics");
+        p.Set("batchState","1");
         Assert(launch.ArgumentList.Contains("--execute")&&launch.Environment["LARP_DATA_DIR"]==p.Data&&launch.Environment["LARP_NO_MODS"]=="1","plan");
         var check=p.Command(true);Assert(!check.ArgumentList.Contains("--execute"),"preflight only");
         foreach(var mode in new[]{"balanced","fast","full"}) {

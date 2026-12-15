@@ -136,6 +136,7 @@ internal sealed class Profile {
         values.TryAdd("hudMode", On("perfOverlay")?"mini":"off");
         values.TryAdd("showPipelines","1");
         values.TryAdd("hudScale","default");
+        values.TryAdd("batchState","1");
         if(Get("prepareMode") is not ("fast" or "balanced" or "full"))values["prepareMode"]="balanced";
         if(!Directory.Exists(Title)) {
             string temp=Path.Combine(Data,"initial-"+Guid.NewGuid().ToString("N"));
@@ -251,7 +252,7 @@ internal sealed class Profile {
                 throw new IOException(T("Incomplete shader package. Extract the entire ZIP.","Shaders incompletos. Extrai o ZIP completo."));
         var bins=Path.Combine(Root,"bin");
         Directory.CreateDirectory(bins);Plain(bins);
-        var bin=Path.Combine(bins,"0.7.3-r1");
+        var bin=Path.Combine(bins,"0.7.3-r1-perf1");
         Directory.CreateDirectory(Path.Combine(bin,"D3D12"));Plain(bin);Plain(Path.Combine(bin,"D3D12"));
         var exe=Path.Combine(bin,"vodka.exe");
         Stage(Engine,exe);
@@ -269,6 +270,7 @@ internal sealed class Profile {
         E("RESOLUTION",Get("resolution"));E("RT","hardware");
         if(Get("workerMode")!="auto")E("SUBRENDER_WORKERS",Get("workerMode"));
         env["CALDAS_LANGUAGE"]=PT?"pt":"en";
+        env["CALDAS_BATCH_STATE"]=On("batchState")?"1":"0";
         E("PERF_OVERLAY",Get("hudMode") switch{"mini"=>"mini","full"=>"1",_=>"0"});
         if(Get("hudScale")!="default")E("PANEL_SCALE",Get("hudScale"));
         if(!On("showPipelines"))E("HIDE_PIPELINE_BANNER","1");
@@ -299,6 +301,7 @@ internal sealed class Profile {
         if(!verify && !prepare && On("autoBackup"))Backup("auto");
         var log=Path.Combine(Logs,DateTime.Now.ToString("yyyyMMdd-HHmmssfff")+(prepare?"-shaders":verify?"-check":"-play")+".log");
         using var output=new StreamWriter(log,false,Encoding.UTF8,16384);
+        output.WriteLine("CALDAS_BATCH_STATE="+info.Environment["CALDAS_BATCH_STATE"]);
         var flush=Stopwatch.StartNew();
         using var process=new Process{StartInfo=info};
         bool verified=false,missing=false,partial=false;

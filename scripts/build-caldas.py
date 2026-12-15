@@ -10,7 +10,7 @@ import sys
 def build():
     root = Path(__file__).resolve().parents[1]
     target = root / "target" / "caldas-build"
-    out = root / "dist" / "Caldas-0.7.3"
+    out = root / "dist" / "Caldas-0.7.3-R1-Performance"
     if out.exists():
         raise FileExistsError("Move the previous distribution before building another one.")
     env = os.environ.copy()
@@ -21,7 +21,7 @@ def build():
     flags += [f"--remap-path-prefix={src.resolve()}={dst}" for src,dst in paths]
     env.update(CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), CARGO_TARGET_DIR=str(target),
                LARP_OPUS_SRC="../../third-party/opus-1.5.2",
-               VODKA_BUILD_ID="caldas-0.7.3-8ae22b0-r1")
+               VODKA_BUILD_ID="caldas-0.7.3-8ae22b0-r1-perf1")
     subprocess.run(["cargo", "build", "--locked", "--release", "-p", "larp"],
                    env=env, cwd=root, check=True)
     binary = target / "release" / "vodka.exe"
@@ -62,7 +62,8 @@ def stage(root, out, binary, shaders):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(shaders / rel, dest)
     shutil.copyfile(root / "CHANGELOG.md", out / "UPSTREAM-CHANGELOG.md")
-    for rel in ("LICENSE", "CALDAS.md", "scripts/texture-trial.py", "scripts/Testar-Caldas.cmd"):
+    for rel in ("LICENSE", "CALDAS.md", "scripts/texture-trial.py", "scripts/Testar-Caldas.cmd",
+                "scripts/performance-report.py", "scripts/Comparar-FPS.cmd"):
         shutil.copyfile(root / rel, out / Path(rel).name)
     for label, rel in {
         "D3D12MA-LICENSE.txt":"crates/larp-gpu/d3d12ma/LICENSE.txt",

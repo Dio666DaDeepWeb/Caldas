@@ -6659,10 +6659,15 @@ fn say_blocked_refresh(copy: &crate::shadow::Shadow, from: usize, to: usize, by_
 }
 
 /// Whether `[from, to)` touches one of `ranges` (in order, joined).
+#[inline]
 fn touches(ranges: &[(usize, usize)], from: usize, to: usize) -> bool {
-    if from >= to {
+    // Merged, disjoint ranges. Most unrelated buffer uploads are outside
+    // the entire address span. Avoid the binary search for those queries.
+    let Some(&(lo, end)) = ranges.first() else { return false };
+    if from >= to || to <= lo || from >= ranges[ranges.len() - 1].1 {
         return false;
     }
+    if from < end { return true; }
     let at = ranges.partition_point(|r| r.1 <= from);
     ranges.get(at).is_some_and(|r| r.0 < to)
 }
@@ -18730,6 +18735,23 @@ mod target_views_and_card_before_tests {
 mod lazy_touch_and_submit_tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn caldas_submission_bounds_match_half_open_intersections() {
+        for mask in 0..256 {
+            let mut ranges = Vec::new();
+            join_ranges(&mut ranges, (0..8).filter(|i| mask & (1 << i) != 0).map(|i| (3*i, 3*i+2)));
+            for a in 0..27 {
+                for b in 0..27 {
+                    let expected = a < b && ranges.iter().any(|&(lo, hi)| lo < b && a < hi);
+                    assert_eq!(touches(&ranges, a, b), expected);
+                }
+            }
+        }
+        let m = usize::MAX;
+        assert!(touches(&[(1, 3), (m - 1, m)], m - 1, m));
+        assert!(!touches(&[(1, 3), (m - 1, m)], 3, m - 1));
+    }
 
     #[test]
     fn touch_ranges_match_sorting_all_ranges_and_release_bridged_storage() {

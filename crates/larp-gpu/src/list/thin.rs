@@ -47,6 +47,7 @@
 //! translation).
 
 use super::*;
+mod caldas;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::*};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -189,6 +190,9 @@ pub(super) struct Front {
     /// Last object retained for this recording (avoids redundant atomics on
     /// repeated binds of the same PSO/heap).
     last_ref: usize,
+    /// Exact pointer matches only. Eviction costs another retain, never
+    /// releases the earlier reference before CLOSE or abandonment.
+    recent_refs: [usize; 16],
     closed: bool,
     submitted: bool,
     /// Blocks [`allocate_upload`] handed out while nothing was recorded (the
@@ -199,6 +203,29 @@ pub(super) struct Front {
 impl Drop for Front {
     fn drop(&mut self) {
         self.leave();
+    }
+}
+
+/// Pack each blob once. Initialize only the partial final word's padding.
+/// Input slices never refer to the private command vector.
+#[inline]
+fn append_payload(words: &mut Vec<u64>, op: u64, args: &[u64], blobs: &[&[u8]]) {
+    let len = args.len() + blobs.iter().map(|b| b.len().div_ceil(8)).sum::<usize>();
+    words.reserve(1 + len);
+    words.push(op | (len as u64) << 16);
+    words.extend_from_slice(args);
+    for blob in blobs {
+        let from = words.len();
+        let count = blob.len().div_ceil(8);
+        if count == 0 { continue; }
+        // SAFETY: reserve above covers every word. Full words are entirely
+        // copied and any partial word is initialized before exposing it.
+        unsafe {
+            let dst = words.as_mut_ptr().add(from);
+            if blob.len() % 8 != 0 { dst.add(count - 1).write(0); }
+            std::ptr::copy_nonoverlapping(blob.as_ptr(), dst.cast(), blob.len());
+            words.set_len(from + count);
+        }
     }
 }
 
@@ -215,10 +242,15 @@ impl Front {
         if addr == self.last_ref {
             return;
         }
+        self.last_ref = addr;
+        let slot = ((addr >> 4) ^ (addr >> 12)) & 15;
+        if self.recent_refs[slot] == addr {
+            return;
+        }
         // SAFETY: title is actively passing this COM pointer into a list call.
         unsafe { com_add_ref(ptr) };
         self.refs.push(addr);
-        self.last_ref = addr;
+        self.recent_refs[slot] = addr;
     }
 
     /// Lets go of the recording there is: one never submitted is not run
@@ -239,6 +271,7 @@ impl Front {
         }
         self.words.clear();
         self.last_ref = 0;
+        self.recent_refs.fill(0);
         let refs = std::mem::take(&mut self.refs);
         if !refs.is_empty() {
             release_refs(refs);
@@ -277,19 +310,7 @@ impl Front {
         if self.closed || self.recording.is_none() {
             return;
         }
-        let at = self.words.len();
-        self.words.push(0);
-        self.words.extend_from_slice(args);
-        for blob in blobs {
-            let from = self.words.len();
-            self.words.resize(from + blob.len().div_ceil(8), 0);
-            // SAFETY: the words just made hold the bytes; plain data.
-            unsafe {
-                std::ptr::copy_nonoverlapping(blob.as_ptr(), self.words.as_mut_ptr().add(from).cast(), blob.len())
-            };
-        }
-        let len = (self.words.len() - at - 1) as u64;
-        self.words[at] = op | len << 16;
+        append_payload(&mut self.words, op, args, blobs);
         if self.words.len() >= chunk() {
             self.hand_over();
         }
@@ -308,14 +329,19 @@ impl Front {
             std::mem::replace(&mut self.words, take_word_buf())
         };
         let word_count = words.len() as u64;
-        let refs = std::mem::take(&mut self.refs);
         let schedule = {
             let mut inner = held(&recording.inner);
             inner.chunks.push(words);
             inner.advance_by(&recording.handed_words, word_count);
             inner.advance(&recording.handed);
-            if !refs.is_empty() {
-                inner.refs.extend(refs);
+            if !self.refs.is_empty() {
+                // Transfer the first allocation and reuse the producer's
+                // scratch space for all subsequent chunks in this recording.
+                if inner.refs.capacity() == 0 {
+                    std::mem::swap(&mut inner.refs, &mut self.refs);
+                } else {
+                    inner.refs.append(&mut self.refs);
+                }
             }
             let newly_scheduled = !std::mem::replace(&mut inner.scheduled, true);
             if newly_scheduled && let Some(t) = inner.trace_mut() {
@@ -1511,8 +1537,8 @@ pub(crate) fn submitted(lists: &[This]) -> Vec<This> {
     let mut inline_lists = 0usize;
     let mut waits = 0usize;
     let mut out = Vec::with_capacity(lists.len());
-    let mut slots: Vec<Option<Arc<Recording>>> = Vec::with_capacity(lists.len());
-    let mut pending: Vec<Arc<Recording>> = Vec::new();
+    let mut slots = smallvec::SmallVec::<[Option<Arc<Recording>>; 16]>::with_capacity(lists.len());
+    let mut pending = smallvec::SmallVec::<[Arc<Recording>; 16]>::new();
     // Pre-mark every incomplete recording in this batch before closing any list
     // so workers waking or hitting a chunk boundary immediately see the full
     // batch (including large recordings near the end of `lists`).
@@ -2284,7 +2310,9 @@ fn commands(mut stream: &[u64]) -> impl Iterator<Item = (u64, &[u64])> {
 fn translate(list: This, stream: &[u64], abandoned: &AtomicBool) -> (u64, bool) {
     let (mut calls, mut closed) = (0, false);
     let mut skip = abandoned.load(Acquire);
-    for (op, w) in commands(stream) {
+    let grouped = caldas::enabled();
+    let mut packets = commands(stream).peekable();
+    while let Some((op, w)) = packets.next() {
         calls += 1;
         if calls % 64 == 0 {
             skip = abandoned.load(Acquire);
@@ -2301,6 +2329,10 @@ fn translate(list: This, stream: &[u64], abandoned: &AtomicBool) -> (u64, bool) 
             continue;
         }
         if skip && op != CLOSE && op != RESET {
+            continue;
+        }
+        if grouped && caldas::accepts(op) {
+            with_state(list, |_, s| caldas::run(s, (op, w), &mut calls, &mut packets));
             continue;
         }
         if run_plain(op, list, w) {
@@ -2326,7 +2358,7 @@ fn translate(list: This, stream: &[u64], abandoned: &AtomicBool) -> (u64, bool) 
                     super::barrier_groups(list, n as u32, std::ptr::null());
                     continue;
                 }
-                let mut groups: Vec<Group> = Vec::with_capacity(n);
+                let mut groups = smallvec::SmallVec::<[Group; 4]>::with_capacity(n);
                 let mut from = 2 + n;
                 for k in 0..n {
                     let head = w[2 + k];
@@ -3349,6 +3381,13 @@ mod upload_tests {
         super::set_pipeline(this, dummy);
         assert_eq!(list.thin.refs.len(), 1);
 
+        // Hand off the pin to the recording without waking a real worker.
+        list.thin.recording.as_ref().unwrap().inner.lock().unwrap().scheduled = true;
+        list.thin.hand_over();
+        list.thin.last_ref = 0;
+        list.thin.retain(dummy);
+        assert!(list.thin.refs.is_empty(), "pin must span chunk boundaries");
+
         // Simulate title releasing its own reference while the deferred recording is still live!
         assert_eq!(dummy_release(dummy), 1);
         assert!(!dropped.load(Ordering::SeqCst), "recording must keep COM object alive");
@@ -3356,6 +3395,7 @@ mod upload_tests {
         // Leaving/dropping the recording must release the pinned ref and free `Dummy`.
         list.thin.leave();
         assert!(dropped.load(Ordering::SeqCst), "pinned COM object must be released when recording ends");
+        assert_eq!(list.thin.recent_refs, [0; 16]);
     }
 
     #[test]

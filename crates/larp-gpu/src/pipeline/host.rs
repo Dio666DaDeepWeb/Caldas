@@ -879,6 +879,8 @@ pub(crate) struct HostPipeline {
     pub(crate) root_unk: Option<windows::core::IUnknown>,
     /// Vertex, then pixel stage, or the compute stage.
     pub(crate) stages: Vec<Stage>,
+    /// Immutable after shader translation. Hot binds need only one load.
+    pub(crate) needs_list_context: bool,
     /// The vertex buffer slots it reads (bit per slot).
     pub(crate) slots: u32,
     pub(crate) inputs: Arc<[Input]>,
@@ -932,6 +934,16 @@ fn refuse(reason: &'static str, shaders: &[Arc<Shader>]) -> Option<HostPipeline>
         tracing::warn!(?shaders, "host pipeline: none for this pipeline, {reason}");
     }
     None
+}
+
+fn needs_list_context(stages: &[Stage]) -> bool {
+    stages.iter().any(|s| {
+        s.plan.lists
+            || !s.promoted_table_srvs.is_empty()
+            || s.promoted_bundle.is_some()
+            || !s.promoted_table_uavs.is_empty()
+            || s.promoted_uav_bundle.is_some()
+    })
 }
 
 impl HostPipeline {
@@ -1631,6 +1643,7 @@ impl HostPipeline {
                 root,
                 pso_unk,
                 root_unk,
+                needs_list_context: needs_list_context(&bound),
                 stages: bound,
                 name: format!("{shaders:?}").into(),
                 slots: 0,
@@ -1698,6 +1711,7 @@ impl HostPipeline {
                 root,
                 pso_unk,
                 root_unk,
+                needs_list_context: needs_list_context(&bound),
                 stages: bound,
                 name: format!("{shaders:?}").into(),
                 slots: 0,
@@ -1846,6 +1860,7 @@ impl HostPipeline {
             root,
             pso_unk,
             root_unk,
+            needs_list_context: needs_list_context(&bound),
             stages: bound,
             name: format!("{shaders:?}").into(),
             slots: if zero_gs_rect { 0 } else { g.slots() },

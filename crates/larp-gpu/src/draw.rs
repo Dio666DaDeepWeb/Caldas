@@ -5073,13 +5073,7 @@ impl State {
         }
         // Hoist per-draw invariant view-heap and live-serial setup once across
         // all stages (VS/MS + PS) instead of repeating it 2–3× per draw.
-        let list_ctx = if p.stages.iter().any(|s| {
-            s.plan.lists
-                || !s.promoted_table_srvs.is_empty()
-                || s.promoted_bundle.is_some()
-                || !s.promoted_table_uavs.is_empty()
-                || s.promoted_uav_bundle.is_some()
-        }) {
+        let list_ctx = if p.needs_list_context {
             match self.heaps[0] {
                 0 => None,
                 h => {
@@ -12845,5 +12839,23 @@ mod lasts_tests {
         built.lasts_mask = mask;
         assert_matches_owe(&built);
         assert!(built.owes(5));
+    }
+}
+
+#[cfg(test)]
+impl State {
+    pub(crate) fn caldas_snapshot(&self) -> String {
+        format!("{:?} {:?} {:?} {:?} {:?}", self.graphics, self.compute, self.vertex, self.index, self.quad_mask)
+    }
+
+    pub(crate) fn caldas_verify_sample(&self) {
+        assert!(matches!(self.graphics[1], Root::View(5888, 0)));
+        assert!(matches!(self.compute[4], Root::View(23, 32)));
+        assert!(matches!(self.graphics[5], Root::Table(23)));
+        assert!(matches!(&self.graphics[7], Root::Constants(c) if c == &[0, 0x01010101, 23, 0x01010101]));
+        assert!(matches!(&self.compute[2], Root::Constants(c) if c == &[0, 0, 0, 23]));
+        assert_eq!(self.vertex[4], VertexView { address: 0x1000, size: 64, stride: 16 });
+        assert_eq!(self.index, IndexView { address: 23, size: 64, format: 42 });
+        assert_eq!(self.quad_mask, None);
     }
 }
