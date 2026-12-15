@@ -252,7 +252,7 @@ internal sealed class Profile {
                 throw new IOException(T("Incomplete shader package. Extract the entire ZIP.","Shaders incompletos. Extrai o ZIP completo."));
         var bins=Path.Combine(Root,"bin");
         Directory.CreateDirectory(bins);Plain(bins);
-        var bin=Path.Combine(bins,"0.7.3-r1-perf1");
+        var bin=Path.Combine(bins,"0.7.3-r1-perf2");
         Directory.CreateDirectory(Path.Combine(bin,"D3D12"));Plain(bin);Plain(Path.Combine(bin,"D3D12"));
         var exe=Path.Combine(bin,"vodka.exe");
         Stage(Engine,exe);

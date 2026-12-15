@@ -94,6 +94,7 @@ internal sealed partial class Launcher {
         Go(0);Capture(dir,"small",910,645);
         var launch=p.Command(false);
         Assert(launch.Environment["CALDAS_BATCH_STATE"]=="1","default command batching");
+        Assert(Path.GetFileName(Path.GetDirectoryName(launch.FileName))=="0.7.3-r1-perf2","isolated engine path");
         p.Set("batchState","0");
         var single=new Profile(dir).Command(false).Environment;
         Assert(single["CALDAS_BATCH_STATE"]=="0" && launch.Environment

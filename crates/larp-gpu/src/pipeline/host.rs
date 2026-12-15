@@ -652,6 +652,8 @@ pub(crate) fn table_srv_range_flags(
 /// What a bind of a stage reads of its program alone, laid out once when
 /// the host pipeline is made (`crate::draw`'s `bind` and `table_lists`).
 pub(crate) struct Plan {
+    /// Ordered mappings shared by every bind of this translated shader.
+    pub(crate) user_words: Box<[UserWords]>,
     /// It reads its view tables through lists (`t<SLOT_TABLES>`).
     pub(crate) lists: bool,
     /// It reads title memory by address (`t<SLOT_MEMORY>`); it traces a
@@ -699,6 +701,40 @@ pub(crate) struct TablePlan {
     /// computed ones. Diagnostics builds.
     #[cfg(feature = "diagnostics")]
     pub(crate) constant_reads: Vec<(u32, u32, u32)>,
+}
+
+/// Only constant reads from consecutive source and destination words in
+/// the same root parameter may be combined. Indirect reads stay scalar.
+#[derive(Clone, Copy)]
+pub(crate) struct UserWords {
+    pub(crate) first: larp_shader::emit::UserData,
+    pub(crate) count: u32,
+}
+
+pub(crate) fn user_words(words: &[larp_shader::emit::UserData]) -> Box<[UserWords]> {
+    let mut ops: Vec<UserWords> = Vec::with_capacity(words.len());
+    for (i, &word) in words.iter().enumerate() {
+        // Both the stack and heap bind buffers start zeroed. Skip only a
+        // first assignment of a known zero. A later zero may overwrite a
+        // live value at the same destination, so preserve it in sequence.
+        if matches!(word.root, larp_shader::RootType::Other(
+            larp_shader::emit::USER_ZERO | larp_shader::emit::USER_GROUP_BASE
+        )) && !words[..i].iter().any(|u| u.index == word.index) {
+            continue;
+        }
+        if word.root == larp_shader::RootType::Constants
+            && let Some(last) = ops.last_mut()
+            && last.first.root == word.root
+            && last.first.slot == word.slot
+            && last.first.index.checked_add(last.count) == Some(word.index)
+            && last.first.dword.checked_add(last.count) == Some(word.dword)
+        {
+            last.count += 1;
+        } else {
+            ops.push(UserWords { first: word, count: 1 });
+        }
+    }
+    ops.into_boxed_slice()
 }
 
 impl Plan {
@@ -779,6 +815,7 @@ impl Plan {
             })
             .collect();
         Plan {
+            user_words: user_words(&host.user_data),
             lists: host.root_srvs.contains(&SLOT_TABLES),
             memory: host.root_srvs.contains(&SLOT_MEMORY),
             structures: host.root_srvs.iter().any(|&s| sites::is_rtas_slot(s)),

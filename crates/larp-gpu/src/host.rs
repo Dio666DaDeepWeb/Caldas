@@ -15583,6 +15583,9 @@ struct Meter {
     /// ([`Meter::intervals_line`]).
     presented: Option<std::time::Instant>,
     intervals: Vec<u32>,
+    // Same five-second window as the present intervals. Worker times can overlap.
+    stage_us: [u64; 10],
+    stage_frames: u64,
     prep_copies: HitchCopies,
     back_copies: HitchCopies,
     /// The caption the window had, once read.
@@ -15602,6 +15605,8 @@ impl Meter {
             logged: now,
             presented: None,
             intervals: Vec::new(),
+            stage_us: [0; 10],
+            stage_frames: 0,
             prep_copies: HitchCopies::default(),
             back_copies: HitchCopies::default(),
             caption: None,
@@ -15648,6 +15653,10 @@ impl Meter {
     fn frame(&mut self, hwnd: HWND) {
         let now = std::time::Instant::now();
         let h_us = HITCH_US.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
+        for (sum, us) in self.stage_us.iter_mut().zip(h_us) {
+            *sum += us;
+        }
+        self.stage_frames += 1;
         #[cfg(feature = "diagnostics")]
         let fence_waits = crate::fence::waits::drain();
         let drawn_now = crate::draw::drawn();
@@ -15910,6 +15919,16 @@ impl Meter {
         if self.logged.elapsed() >= std::time::Duration::from_secs(5) {
             self.logged = std::time::Instant::now();
             self.intervals_line();
+            if hitch_threshold_us() != 0 {
+                let ms = |i: usize| self.stage_us[i] as f64 / (1000.0 * self.stage_frames as f64);
+                tracing::info!(
+                    "Caldas window: frames={} list_ms={:.3} prep_ms={:.3} pso_ms={:.3} gpu_wait_ms={:.3} present_ms={:.3} reflex_ms={:.3} frame_wait_ms={:.3} (per frame, overlapping CPU times)",
+                    self.stage_frames, ms(HITCH_THIN_WAIT), ms(HITCH_PREP), ms(HITCH_PSO_WAIT),
+                    ms(HITCH_GPU_WAIT), ms(HITCH_PRESENT), ms(HITCH_REFLEX), ms(HITCH_FRAME_WAIT)
+                );
+            }
+            self.stage_us.fill(0);
+            self.stage_frames = 0;
             crate::submitahead::line(frames);
             crate::reflex::line();
             #[cfg(feature = "diagnostics")]

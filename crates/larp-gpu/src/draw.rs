@@ -2638,6 +2638,8 @@ const DRAW_COUNTER_SHARDS: usize = 16;
 
 #[repr(align(128))]
 struct DrawCounterShard {
+    recorded_draws: AtomicU64,
+    recorded_dispatches: AtomicU64,
     drawn: AtomicU64,
     dispatched: AtomicU64,
     #[cfg(feature = "diagnostics")]
@@ -2647,6 +2649,8 @@ struct DrawCounterShard {
 impl DrawCounterShard {
     const fn new() -> Self {
         Self {
+            recorded_draws: AtomicU64::new(0),
+            recorded_dispatches: AtomicU64::new(0),
             drawn: AtomicU64::new(0),
             dispatched: AtomicU64::new(0),
             #[cfg(feature = "diagnostics")]
@@ -2677,6 +2681,29 @@ fn my_counter_shard() -> &'static DrawCounterShard {
         v
     });
     &DRAW_COUNTERS[idx]
+}
+
+// Keep requested and successfully emitted calls distinct. Reuse the
+// worker-local cache lines instead of contending on global counters.
+#[inline]
+pub(crate) fn recorded_draw() {
+    my_counter_shard().recorded_draws.fetch_add(1, Ordering::Relaxed);
+}
+
+#[inline]
+pub(crate) fn recorded_dispatch() {
+    my_counter_shard().recorded_dispatches.fetch_add(1, Ordering::Relaxed);
+}
+
+fn drain_recorded(shards: &[DrawCounterShard]) -> (u64, u64) {
+    shards.iter().fold((0, 0), |(d, c), s| (
+        d + s.recorded_draws.swap(0, Ordering::Relaxed),
+        c + s.recorded_dispatches.swap(0, Ordering::Relaxed),
+    ))
+}
+
+pub(crate) fn take_recorded() -> (u64, u64) {
+    drain_recorded(&DRAW_COUNTERS)
 }
 
 #[inline]
@@ -4592,6 +4619,23 @@ impl State {
         }
     }
 
+    /// Read live values on every bind. Zero the missing suffix even if an
+    /// earlier mapping already wrote the same destination words.
+    #[inline]
+    fn copy_user_constants(&self, compute: bool, op: &crate::pipeline::host::UserWords, out: &mut [u32]) {
+        let u = op.first;
+        let dst = &mut out[u.index as usize..][..op.count as usize];
+        if let Some(Root::Constants(c)) = self.roots_ref(compute).get(usize::from(u.slot)) {
+            let src = c.get(u.dword as usize..).unwrap_or_default();
+            let n = src.len().min(dst.len());
+            dst[..n].copy_from_slice(&src[..n]);
+            dst[n..].fill(0);
+        } else {
+            // Preserve the original missing-root diagnostic and zero fallback.
+            dst.fill(self.user_value(compute, u.slot, u.root, u.dword));
+        }
+    }
+
     /// The user-data value of a root argument, as translated shaders read
     /// it: a table's byte offset in its heap, a constant's value.
     fn user_value(&self, compute: bool, slot: u8, root: RootType, dword: u32) -> u32 {
@@ -5322,7 +5366,12 @@ impl State {
                     Some(v) => v.as_mut_slice(),
                     None => &mut stack_values[..dwords],
                 };
-                for u in &t.host.user_data {
+                for op in &plan.user_words {
+                    let u = &op.first;
+                    if op.count > 1 {
+                        self.copy_user_constants(compute, op, values);
+                        continue;
+                    }
                     if u.root == RootType::Other(larp_shader::emit::USER_PROMOTED_SRV_SHIFTS) {
                         values[u.index as usize] = promoted_srv_shifts;
                         continue;
@@ -12857,5 +12906,152 @@ impl State {
         assert_eq!(self.vertex[4], VertexView { address: 0x1000, size: 64, stride: 16 });
         assert_eq!(self.index, IndexView { address: 23, size: 64, format: 42 });
         assert_eq!(self.quad_mask, None);
+    }
+}
+
+#[cfg(test)]
+mod caldas_perf2 {
+    use super::*;
+    use crate::pipeline::host::{user_words, UserWords};
+    use larp_shader::emit::UserData;
+
+    fn constants(slot: u8, src: u32, dst: u32, n: u32) -> Vec<UserData> {
+        (0..n).map(|k| UserData {
+            index: dst + k, slot, root: RootType::Constants, dword: src + k,
+        }).collect()
+    }
+
+    fn scalar(s: &State, compute: bool, words: &[UserData], out: &mut [u32]) {
+        for u in words {
+            out[u.index as usize] = s.user_value(compute, u.slot, u.root, u.dword);
+        }
+    }
+
+    fn packed(s: &State, compute: bool, ops: &[UserWords], out: &mut [u32]) {
+        for op in ops {
+            if op.count > 1 {
+                s.copy_user_constants(compute, op, out);
+            } else {
+                scalar(s, compute, std::slice::from_ref(&op.first), out);
+            }
+        }
+    }
+
+    #[test]
+    fn user_data_matches_scalar_after_rebind_and_truncation() {
+        let mut s = State::default();
+        for compute in [false, true] {
+            for n in 0..=32 {
+                let mut words = constants(2, 1, 0, n);
+                words.extend(constants(1, 0, n, 3));
+                words.extend(constants(1, 9, n + 3, 5));
+                words.extend(constants(1, 14, 2, 7));
+                words.extend(constants(3, 4, 36, 2));
+                let ops = user_words(&words);
+                for len in [0, 3, 10, 20, 33] {
+                    let data = (1..=len).map(|i| i * 91 + n).collect::<Vec<_>>();
+                    s.set_constants(compute, 1, &data, 0);
+                    s.set_constants(compute, 2, &data, 0);
+                    let mut a = [u32::MAX; 48];
+                    let mut b = a;
+                    scalar(&s, compute, &words, &mut a);
+                    packed(&s, compute, &ops, &mut b);
+                    assert_eq!(a, b);
+                    s.set_view(compute, 1, 0, 0);
+                    s.set_view(compute, 2, 0, 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dynamic_words_and_disjoint_sources_stay_separate() {
+        let mut words = constants(0, 0, 0, 9);
+        words[2].root = RootType::Table;
+        words[3].root = RootType::Table;
+        words[4].root = RootType::Other(0);
+        words[5].slot = 1;
+        words[6].dword = u32::MAX;
+        assert_eq!(user_words(&words).iter().map(|op| op.count).collect::<Vec<_>>(), [2,1,1,1,1,1,2]);
+        assert!(user_words(&[]).is_empty());
+    }
+
+    #[test]
+    fn zeroed_bind_buffers_skip_only_first_zero_writes() {
+        use larp_shader::emit::{USER_GROUP_BASE, USER_ZERO};
+        let mut s = State::default();
+        for compute in [true, false] {
+            s.set_constants(compute, 0, &[11, 12, 13], 0);
+            for kind in [USER_ZERO, USER_GROUP_BASE] {
+                for index in [0, 3, 70] {
+                    let zero = UserData { index, slot: 0, root: RootType::Other(kind), dword: 0 };
+                    let mut words = vec![zero];
+                    words.extend(constants(0, 0, index, 3));
+                    words.push(zero);
+                    let ops = user_words(&words);
+                    assert_eq!(ops.len(), 2);
+                    assert_eq!(ops[0].count, 3);
+                    assert_eq!(ops[1].first, zero);
+                    let mut out = vec![0; index as usize + 3];
+                    packed(&s, compute, &ops, &mut out);
+                    assert_eq!(&out[index as usize..], &[0, 12, 13]);
+                    assert!(user_words(&[zero]).is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn recorded_totals_survive_concurrent_drains() {
+        let shards = [const { DrawCounterShard::new() }; 4];
+        let (mut draws, mut dispatches) = (0, 0);
+        std::thread::scope(|scope| {
+            for i in 0..8 {
+                let shard = &shards[i % 4];
+                scope.spawn(move || {
+                    for _ in 0..2000 {
+                        shard.recorded_draws.fetch_add(1, Ordering::Relaxed);
+                        shard.recorded_dispatches.fetch_add(2, Ordering::Relaxed);
+                    }
+                });
+            }
+            for _ in 0..50 {
+                let (d, c) = drain_recorded(&shards);
+                draws += d;
+                dispatches += c;
+            }
+        });
+        let (d, c) = drain_recorded(&shards);
+        assert_eq!((draws + d, dispatches + c), (16000, 32000));
+        assert_eq!(drain_recorded(&shards), (0, 0));
+    }
+
+    #[test]
+    #[ignore = "local timing without game or GPU"]
+    fn caldas_words_benchmark() {
+        use std::hint::black_box;
+        let mut s = State::default();
+        let mut words = Vec::new();
+        for (slot, dst, n) in [(1, 0, 8), (2, 8, 1), (3, 9, 4), (1, 13, 3)] {
+            s.set_constants(false, slot, &[123; 8], 0);
+            words.extend(constants(slot as u8, 0, dst, n));
+        }
+        let ops = user_words(&words);
+        let mut out = [0; 16];
+        let mut samples = [Vec::new(), Vec::new()];
+        for i in 0..12 {
+            for j in [i % 2, 1 - i % 2] {
+                let t = std::time::Instant::now();
+                for _ in 0..200000 {
+                    if j == 0 { scalar(black_box(&s), false, black_box(&words), &mut out); }
+                    else { packed(black_box(&s), false, black_box(&ops), &mut out); }
+                    black_box(&out);
+                }
+                samples[j].push(t.elapsed().as_micros());
+            }
+        }
+        for v in &mut samples { v.sort_unstable(); }
+        println!("200000 synthetic binds (16 words), median us: scalar={} packed={}",
+            (samples[0][5]+samples[0][6])/2, (samples[1][5]+samples[1][6])/2);
     }
 }

@@ -1,18 +1,22 @@
-# Caldas 0.7.3 R1 Performance
+# Caldas 0.7.3 R1 Performance 2
 
 Versão comunitária independente baseada no [VODKA 0.7.3 de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/8ae22b02f19c15bf0da60a8f0d4fb076004e88f7). Alterações de 15 de dezembro de 2026. Licença GPL-3.0-or-later. Os créditos originais estão em UPSTREAM.md e nos avisos das dependências.
 
 O pacote inclui o lançador Caldas, o motor e os shaders de substituição compilados a partir do código do projeto. O utilizador fornece o jogo e as bibliotecas proprietárias. A primeira utilização pode renovar a cache de shaders. Não é preciso apagá-la. Consulta Launcher.md no pacote ou caldas-launcher/README.md no código-fonte.
 
-## Teste local 0.7.3 R1 Performance
+## Teste local 0.7.3 R1 Performance 2
 
 O Caldas integra o VODKA 0.7.3 com as alterações de alocação de texturas, cache e preparação dos comandos de desenho. O F9 separa os FPS renderizados da taxa de saída com geração de fotogramas, quando disponível. O painel de compilação mostra o progresso do lote atual. As pré-visualizações usam dados simulados.
 
+A Performance 2 calcula uma vez por shader quais as constantes que ocupam posições seguidas na origem e no destino. Lê os valores atuais em cada desenho. A área de destino começa preenchida com zeros. O plano pode omitir uma escrita fixa de zero se a posição ainda estiver intacta. Uma escrita posterior sobre uma posição já usada mantém-se, mesmo que escreva zero. Os contadores de chamadas passam a usar os mesmos blocos de memória separados por thread que os contadores de desenhos concluídos. A opção de agrupar comandos continua a controlar apenas o agrupamento introduzido na primeira Performance.
+
+Os registos incluem a média por fotograma do tempo de preparação, tradução e espera em intervalos de cerca de cinco segundos. Os tempos abrangem trabalho simultâneo e não devem ser somados. A linha de FPS do motor é uma amostra de cerca de um segundo no fim de cada intervalo. O comparador apresenta medianas das amostras e diferenças por número de chamadas de desenho quando há pelo menos cinco amostras no mesmo intervalo em cada versão. Mesmo com contagens semelhantes, o custo da cena pode variar. A meta de 60 FPS corresponde a 16,67 ms por fotograma antes da geração.
+
 O tradutor agrupa escritas consecutivas no estado gráfico sem atravessar desenhos, cópias ou barreiras. Mantém as verificações de cancelamento. Reutiliza referências a objetos durante a gravação, evita cópias e alocações temporárias e calcula uma vez por pipeline os requisitos de acesso às listas. Mantém a política de compilação da R1 e as definições de imagem. Para isolar o agrupamento, desativa **Gráficos → Otimizações Caldas → Agrupar comandos gráficos** antes de iniciar uma nova sessão.
 
-Para comparar com a R1 original, usa o mesmo save, percurso, câmara e definições nas duas versões, com a cache já aquecida. Repete durante cinco minutos em cada versão e alterna a ordem. Fecha o jogo e abre **Comparar-FPS.cmd** com Python 3.10 ou superior. A ferramenta lê os registos locais mais recentes de cada versão com amostras de pelo menos 3000 desenhos por fotograma. Esta seleção é uma aproximação à jogabilidade. A mediana usa as leituras do motor sem multiplicador de geração. O total de pausas depende da duração e dos limites de registo. O comparador verifica o modo DLSS quando disponível. Confirma manualmente as restantes opções e compara imagens na mesma posição.
+Para comparar com a R1 original ou com a primeira Performance, usa o mesmo save, percurso, câmara e definições nas duas versões, com a cache já aquecida. Repete durante cinco minutos em cada versão e alterna a ordem. Fecha o jogo e abre **Comparar-FPS.cmd** com Python 3.10 ou superior. A ferramenta lê os registos locais mais recentes de cada versão com amostras de pelo menos 3000 desenhos por fotograma. Esta seleção é uma aproximação à jogabilidade. A mediana usa as leituras do motor sem multiplicador de geração. O total de pausas depende da duração e dos limites de registo. O comparador verifica o modo DLSS quando disponível. Confirma manualmente as restantes opções e compara imagens na mesma posição.
 
-Passaram 1164 testes Rust em cinco pacotes, com 43 ignorados na execução padrão. O autoteste do lançador usa ficheiros fictícios. Não houve sessão de jogo. Faltam comparar os FPS, a VRAM e a qualidade visual no mesmo percurso. Os 96 shaders DXIL foram compilados localmente com DXC 1.9. O pacote inclui também os 86 ficheiros auxiliares da versão de origem.
+Passaram 1168 testes Rust em cinco pacotes, com 44 ignorados na execução padrão. O autoteste do lançador usa ficheiros fictícios. Não houve sessão de jogo. Faltam comparar os FPS, a VRAM e a qualidade visual no mesmo percurso. Os 96 shaders DXIL foram compilados localmente com DXC 1.9. O pacote inclui também os 86 ficheiros auxiliares da versão de origem.
 
 ## Histórico de laboratório da versão 0.7.1 R1
 
@@ -59,12 +63,14 @@ Em Windows x64 usa as ferramentas de compilação indicadas em UPSTREAM.md, incl
 ```powershell
 cargo test --locked -p larp-core -p larp-gpu -p larp-pipeline -p larp -p larp-formats --lib --bins -- --test-threads=1
 cargo test --locked --config profile.test.package.larp-gpu.opt-level=3 -p larp-gpu --lib caldas_packet_benchmark -- --ignored --nocapture --test-threads=1
+cargo test --locked --config profile.test.package.larp-gpu.opt-level=3 -p larp-gpu --lib caldas_words_benchmark -- --ignored --nocapture --test-threads=1
+python -I scripts/tests/test_caldas_report.py
 cl /nologo /std:c++17 /EHsc /O2 /MD /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR /DNDEBUG scripts\tests\texture-bench.cpp crates\larp-gpu\d3d12ma\D3D12MemAlloc.cpp /Fe:bench.exe /link d3d12.lib dxgi.lib dxguid.lib
 .\bench.exe
 python -I scripts\build-caldas.py
 ```
 
-O último comando cria uma distribuição de teste em `dist/Caldas-0.7.3-R1-Performance`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.7.3-8ae22b0-r1-perf1`.
+O último comando cria uma distribuição de teste em `dist/Caldas-0.7.3-R1-Performance-2`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.7.3-8ae22b0-r1-perf2`.
 
 Para isolar regressões no runtime, define `LARP_TEX_LOCAL_INFO=0` ou `LARP_TEX_REUSE_GAPS=0` antes de o iniciar diretamente. Os dois valores a zero repõem a política anterior. O comparador configura ambos automaticamente.
 
