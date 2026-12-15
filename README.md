@@ -1,5 +1,7 @@
 # VODKA Caldas · Texture Preview 1
 
+[Windows launcher with English and Portuguese UI](caldas-launcher/README.md) · Graphics, mods and local saves. The complete package build now requires the .NET 8 SDK as well as the runtime toolchain.
+
 Independent experimental fork of skuza’s VODKA. See [measurements, changes and local A/B testing](CALDAS.md) before building. The results are synthetic allocator measurements. Gameplay FPS and whole-process VRAM gains remain unverified.
 
 # VODKA

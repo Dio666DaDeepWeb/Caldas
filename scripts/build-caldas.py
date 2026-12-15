@@ -34,7 +34,12 @@ def build():
         shaders = root / "target" / "shader-replace"
     if not any(shaders.glob("*.dxil")):
         sys.exit("No compiled shaders. Check DXC and the build output.")
+    launcher = root / "caldas-launcher"
+    subprocess.run(["dotnet", "publish", "Caldas.csproj", "-c", "Release", "-o",
+                    str(target / "desktop")], cwd=launcher, check=True)
     stage(root, out, binary, shaders)
+    shutil.copyfile(target / "desktop" / "Caldas.exe", out / "Caldas.exe")
+    shutil.copyfile(launcher / "README.md", out / "Launcher.md")
 
 def stage(root, out, binary, shaders):
     runtime = out / "runtime"
