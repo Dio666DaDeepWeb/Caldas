@@ -136,6 +136,7 @@ internal sealed class Profile {
         values.TryAdd("hudMode", On("perfOverlay")?"mini":"off");
         values.TryAdd("showPipelines","1");
         values.TryAdd("hudScale","default");
+        if(Get("pipelineMode") is not ("priority" or "classic" or "lazy"))values["pipelineMode"]="priority";
         if(Get("prepareMode") is not ("fast" or "balanced" or "full"))values["prepareMode"]="balanced";
         if(!Directory.Exists(Title)) {
             string temp=Path.Combine(Data,"initial-"+Guid.NewGuid().ToString("N"));
@@ -251,7 +252,7 @@ internal sealed class Profile {
                 throw new IOException(T("Incomplete shader package. Extract the entire ZIP.","Shaders incompletos. Extrai o ZIP completo."));
         var bins=Path.Combine(Root,"bin");
         Directory.CreateDirectory(bins);Plain(bins);
-        var bin=Path.Combine(bins,"0.7.3-r1");
+        var bin=Path.Combine(bins,"0.7.3-r2");
         Directory.CreateDirectory(Path.Combine(bin,"D3D12"));Plain(bin);Plain(Path.Combine(bin,"D3D12"));
         var exe=Path.Combine(bin,"vodka.exe");
         Stage(Engine,exe);
@@ -272,7 +273,10 @@ internal sealed class Profile {
         E("PERF_OVERLAY",Get("hudMode") switch{"mini"=>"mini","full"=>"1",_=>"0"});
         if(Get("hudScale")!="default")E("PANEL_SCALE",Get("hudScale"));
         if(!On("showPipelines"))E("HIDE_PIPELINE_BANNER","1");
-        E("LAZY_PIPELINES",Get("lazyPipelines"));
+        // The offline preparation tool has its own explicit Fast / Balanced / Full plan.
+        var pipelineMode=prepare?"classic":Get("pipelineMode");
+        env["CALDAS_PIPELINES"]=pipelineMode;
+        E("LAZY_PIPELINES",pipelineMode=="lazy"?"1":"0");
         if(!On("asyncCompute"))E("ASYNC_COMPUTE","0");
         if(!On("allowTearing"))E("NO_TEARING","1");
         if(On("vsync"))E("VSYNC","1");

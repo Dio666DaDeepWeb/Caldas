@@ -43,7 +43,7 @@ internal sealed partial class Launcher:Window {
     public Launcher(Profile profile,bool testing) {
         p=profile;test=testing;
         Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Skin.xaml")});
-        Title="Caldas Launcher · 0.7.3 R1";FontFamily=new FontFamily("Segoe UI");FontSize=14;
+        Title="Caldas Launcher · 0.7.3 R2";FontFamily=new FontFamily("Segoe UI");FontSize=14;
         Background=Paint(BackgroundInk);Foreground=Paint(Bright);
         Width=Math.Min(1150,SystemParameters.WorkArea.Width-36);
         Height=Math.Min(785,SystemParameters.WorkArea.Height-30);
@@ -134,7 +134,7 @@ internal sealed partial class Launcher:Window {
         var msg=message.Length>0?message:working?T("Session in progress","Sessão em curso"):ok?T("Ready to play","Pronto para jogar"):T("Check your installation in Settings","Verifica a instalação nas Definições");
         var dot=Box(Gap(8,8),message.Length>0?Coral:ok?"#6EE2B2":"#FFBF71",5,0,Clear);
         dot.VerticalAlignment=VerticalAlignment.Center;
-        var footer=Pair(Line(dot,Gap(10),Text(msg,13,Dim)),Line(Text("CALDAS",11,Dim,true),Gap(9),Text("0.7.3  ·  R1",12,Dim),Gap(16),Text("·",16,Dim),Gap(16),IconText("\uE774",14,Dim),Gap(7),Text(p.PT?"PT":"EN",12,Dim,true)));
+        var footer=Pair(Line(dot,Gap(10),Text(msg,13,Dim)),Line(Text("CALDAS",11,Dim,true),Gap(9),Text("0.7.3  ·  R2",12,Dim),Gap(16),Text("·",16,Dim),Gap(16),IconText("\uE774",14,Dim),Gap(7),Text(p.PT?"PT":"EN",12,Dim,true)));
         footer.Margin=new Thickness(32,0,32,0);
         status.Content=new Border{BorderBrush=Paint(Stroke),BorderThickness=new Thickness(0,1,0,0),Child=footer};
     }
@@ -198,6 +198,7 @@ internal sealed partial class Launcher:Window {
         return g;
     }
     string ChoiceName(string key)=>key switch{
+        "priority"=>T("Play first","Prioridade ao jogo"),"classic"=>T("Classic","Clássico"),"lazy"=>T("On demand","A pedido"),
         "mini"=>T("Compact","Compacto"),"auto"=>T("Automatic","Automático"),
         "en"=>"English","pt"=>"Português","default"=>T("Default","Predefinição"),
         "series-s"=>"Series S","series-x"=>"Series X","off"=>T("Off","Desligado"),"on"=>T("On","Ligado"),
@@ -279,7 +280,8 @@ internal sealed partial class Launcher:Window {
         Switch(gpu,T("Reuse texture memory","Reutilizar memória de texturas"),"gaps",T("Place textures in compatible free space before allocating new blocks.","Usa espaço livre compatível antes de pedir mais blocos à placa gráfica."));
         Switch(gpu,T("Per-thread cache","Cache por thread"),"tls",T("Reuse recent texture size and alignment queries.","Reutiliza consultas recentes de tamanho e alinhamento."));
         Select(gpu,T("Rendering workers","Threads de renderização"),"workerMode","auto|5|6|7|8");
-        Switch(gpu,T("Lazy pipeline compilation","Compilação a pedido"),"lazyPipelines",T("Shorter startup may cause stutter in new areas.","O arranque mais rápido pode causar pausas ao visitar novas zonas."));
+        Select(gpu,T("Pipeline compilation","Compilação de pipelines"),"pipelineMode","priority|classic|lazy",false,
+            T("Compile other pipelines in the background. First use may cause a brief pause.","Compila o resto em segundo plano. O primeiro uso pode causar uma pausa."));
     }
     bool Ask(string text)=>MessageBox.Show(this,text,"Caldas",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
     static void Open(string path)=>Process.Start(new ProcessStartInfo("explorer.exe"){UseShellExecute=false,ArgumentList={path}});

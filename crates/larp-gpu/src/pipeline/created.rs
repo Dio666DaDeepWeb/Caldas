@@ -1367,3 +1367,13 @@ mod tests {
         std::fs::remove_dir(dir)
     }
 }
+
+// Optional, read-only projection using cached PSO metadata only. Shader
+// containers are not loaded, so container-only culling hints are unknown.
+#[cfg(test)]
+pub(super) fn caldas_fixture(dir: &Path) -> (Vec<Listed>, HashSet<String>, HashSet<String>) {
+    let bytes = std::fs::read(dir.join(FILE)).unwrap();
+    let (list, complete) = parse(&bytes);
+    assert_eq!(complete, bytes.len() as u64);
+    (list, read_keys(&dir.join(DRAWN_FILE)), read_keys(&dir.join(QUADS_FILE)))
+}

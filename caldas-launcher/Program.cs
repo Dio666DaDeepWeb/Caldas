@@ -58,6 +58,16 @@ internal sealed partial class Launcher {
         Walk<ComboBox>(page).First().SelectedIndex=1;
         Assert(p.PT&&new Profile(dir).PT,"Portuguese persistence");
         for(int n=0;n<5;n++){Go(n);Capture(dir,"pt-"+n);}
+        Go(1);Capture(dir,"pt-graphics",910,645);
+        ((ScrollViewer)page.Content).ScrollToBottom();
+        Capture(dir,"pt-pipelines",910,645);
+        var modeBox=Walk<ComboBox>(page).Single(x=>AutomationProperties.GetName(x)=="Compilação de pipelines");
+        Assert(modeBox.SelectedIndex==0,"priority selected on first run");
+        modeBox.SelectedIndex=1;
+        Assert(new Profile(dir).Get("pipelineMode")=="classic","classic persisted");
+        modeBox.SelectedIndex=0;
+        Assert(new Profile(dir).Get("pipelineMode")=="priority","priority persisted");
+        Go(4);Capture(dir,"pt-settings");
         Walk<ComboBox>(page).First().SelectedIndex=0;
         Assert(!p.PT&& !new Profile(dir).PT,"English persistence");
         Go(1);Capture(dir,"small-graphics",910,645);
@@ -101,6 +111,14 @@ internal sealed partial class Launcher {
         }
         Assert(launch.Environment["CALDAS_LANGUAGE"]=="en"&&launch.Environment["LARP_PERF_OVERLAY"]=="mini"
             &&!launch.Environment.ContainsKey("LARP_SUBRENDER_WORKERS")&&!launch.Environment.ContainsKey("LARP_HIDE_PIPELINE_BANNER"),"default HUD");
+        Assert(launch.Environment["CALDAS_PIPELINES"]=="priority" && launch.Environment["LARP_LAZY_PIPELINES"]=="0","play first default");
+        foreach(var mode in new[]{"classic","lazy","priority"}) {
+            p.Set("pipelineMode",mode);
+            var choice=new Profile(dir).Command(false).Environment;
+            Assert(choice["CALDAS_PIPELINES"]==mode && choice["LARP_LAZY_PIPELINES"]==(mode=="lazy"?"1":"0"),"pipeline mode "+mode);
+            Assert(choice["LARP_RESOLUTION"]==launch.Environment["LARP_RESOLUTION"],"pipeline mode kept resolution");
+            Assert(p.Command(true,true).Environment["CALDAS_PIPELINES"]=="classic","offline preparation independent");
+        }
         p.Set("lang","pt");p.Set("hudMode","full");p.Set("hudScale","125%");p.Set("showPipelines","0");p.Set("workerMode","6");
         var env=new Profile(dir).Command(false).Environment;
         Assert(env["CALDAS_LANGUAGE"]=="pt"&&env["LARP_PERF_OVERLAY"]=="1"&&env["LARP_PANEL_SCALE"]=="125%"

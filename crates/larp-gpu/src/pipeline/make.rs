@@ -39,6 +39,8 @@ use super::Shader;
 use super::host::{GraphicsState, HostPipeline};
 
 mod prebind;
+mod caldas;
+pub(crate) use caldas::{background_left, frame_interval};
 
 /// Startup preload priority tiers for graphics pipelines kept resident in RAM.
 const TIER_NONE: u8 = 0;
@@ -359,6 +361,8 @@ pub(crate) struct Pending {
     shaders: Vec<Arc<Shader>>,
     pub(crate) graphics: Option<Arc<GraphicsState>>,
     queue_state: AtomicU8,
+    // Once deferred, the first real use must not lose a draw on a cold miss.
+    was_deferred: AtomicBool,
     /// Startup preload tier ([`TIER_NONE`]..=[`TIER_PREDICTED`]).
     preload_tier: AtomicU8,
     made: OnceLock<Option<HostPipeline>>,
@@ -415,6 +419,7 @@ impl Pending {
             shaders,
             graphics,
             queue_state: AtomicU8::new(NOT_QUEUED),
+            was_deferred: AtomicBool::new(false),
             preload_tier: AtomicU8::new(tier),
             made: OnceLock::new(),
             key,
@@ -436,6 +441,7 @@ impl Pending {
             shaders: base.shaders.clone(),
             graphics: None,
             queue_state: AtomicU8::new(NOT_QUEUED),
+            was_deferred: AtomicBool::new(false),
             preload_tier: AtomicU8::new(TIER_NONE),
             made: OnceLock::new(),
             key: quad_key(&base.key),
@@ -483,6 +489,7 @@ impl Pending {
     // compile also published a terminal result (hodenbaer #1201).
     fn pending_state(&self) -> Option<&'static str> {
         match self.queue_state.load(Ordering::Relaxed) {
+            DEFERRED => Some("background"),
             QUEUED => Some("queued"),
             REQUESTED => Some("requested"),
             MAKING if self.made.get().is_none() => Some("making"),
@@ -526,7 +533,11 @@ impl Pending {
         // pipelines bypass warming (`keep_preload`) so their host PSOs are
         // loaded from disk blobs into RAM at startup, eliminating multi-second
         // mid-gameplay draw-thread stalls.
-        let keep_preload = self.should_preload_keep();
+        // Speculative variants populate the disk cache. A concurrent draw
+        // still retains its PSO under QUEUE, without pinning unseen shadows.
+        let keep_preload = (!self.was_deferred.load(Ordering::Relaxed)
+            || matches!(self.preload_tier(), TIER_DRAWN | TIER_PREDICTED))
+            && self.should_preload_keep();
         // Lazy mode has no obligation to populate a blob for a prediction
         // refused under pressure. A concurrent draw still wins under QUEUE.
         if !keep_preload && self.preload_tier() == TIER_PREDICTED && lazy_pipelines()
@@ -972,7 +983,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
         }
     }
     start(p, REQUESTED);
-    if p.shaders.iter().any(|shader| shader.cull) {
+    if p.was_deferred.load(Ordering::Relaxed) || p.shaders.iter().any(|shader| shader.cull) {
         wait_for(p, frame);
     } else if waits_for_all() {
         // Non-lasting quad mask variants seamlessly fall back to their base
@@ -1535,7 +1546,8 @@ fn queue(p: &Arc<Pending>) {
         return;
     }
     if super::skipped_shader(&p.shaders).is_none() && !p.shaders.is_empty() {
-        start(p, QUEUED);
+        let priority = if caldas::enabled() && caldas::can_defer(p) { DEFERRED } else { QUEUED };
+        start(p, priority);
     }
 }
 
@@ -1912,6 +1924,9 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions) {
             queued,
             quad_mask_variants = variants,
             drawn_preloads = drawn_marked,
+            caldas_priority = caldas::enabled(),
+            foreground_outstanding = waiting(),
+            background_remaining = background_left(),
             their_target_sets = target_sets.len(),
             without_a_stored_shader = without_shader,
             ms = began.elapsed().as_millis() as u64,
@@ -2032,6 +2047,7 @@ pub fn wait_until_all_made() {
     super::blobs::report_cache_reuse("render phases");
     tracing::info!(
         queued_at_its_start = waiting,
+        background_remaining = background_left(),
         ms = held_ms,
         skipped_with_blob = super::blobs::PASSED_OVER.load(Ordering::Relaxed),
         manifest_skipped = super::manifest::SKIPPED.load(Ordering::Relaxed),
@@ -2040,7 +2056,7 @@ pub fn wait_until_all_made() {
         kept_preloaded = KEPT_PRELOADED.load(Ordering::Relaxed),
         cut_preloads = CUTS.load(Ordering::Relaxed),
         predictions_skipped = PREDICTIONS_SKIPPED.load(Ordering::Relaxed),
-        "pipelines: the title's render phases are built, it was held until every queued pipeline was made"
+        "pipelines: render phases ready, foreground queue drained"
     );
     #[cfg(feature = "replay")]
     if let Some(dir) = crate::capture::folder() {
@@ -2313,11 +2329,13 @@ fn wait(p: &Pending, frame: u64) {
 
 /// Where a pipeline stands with the makers.
 const NOT_QUEUED: u8 = 0;
+/// Unrequested graphics warm-up outside the render-phase fence.
+const DEFERRED: u8 = 1;
 /// Listed, or created by the title, and asked for by nothing yet.
-const QUEUED: u8 = 1;
+const QUEUED: u8 = 2;
 /// A draw or dispatch asks for it now ([`ready`]): ahead of the queued.
-const REQUESTED: u8 = 2;
-const MAKING: u8 = 3;
+const REQUESTED: u8 = 3;
+const MAKING: u8 = 4;
 
 /// How far into the graphics lane [`Queue::pop`] looks for a pipeline
 /// whose new shaders no other worker is compiling: a material's variants
@@ -2328,6 +2346,9 @@ struct Queue {
     /// Compute pipelines, made ahead of the graphics variants: the slowest
     /// to make start with every worker free, not as the last few.
     compute_queued: VecDeque<Arc<Pending>>,
+    // Excluded from has_jobs, the phase fence and foreground pressure.
+    background: VecDeque<Arc<Pending>>,
+    deferred_count: usize,
     /// Previously drawn, bake, and cull graphics pipelines (highest graphics
     /// preload priority).
     preload_drawn: VecDeque<Arc<Pending>>,
@@ -2356,6 +2377,8 @@ impl Queue {
     const fn new() -> Self {
         Self {
             compute_queued: VecDeque::new(),
+            background: VecDeque::new(),
+            deferred_count: 0,
             preload_drawn: VecDeque::new(),
             preload_shadows: VecDeque::new(),
             preload_other: VecDeque::new(),
@@ -2499,14 +2522,24 @@ impl Queue {
     }
 
     /// Queues a pipeline, or puts a queued one among those asked for.
-    /// Returns whether it is new to the queue, or `None` if nothing changed.
+    /// Returns whether it newly counts toward the fence, or `None` if nothing changed.
     fn push(&mut self, p: &Arc<Pending>, priority: u8) -> Option<bool> {
         let prev = p.queue_state.load(Ordering::Relaxed);
         // A worker can release the PSO between queue()'s fast check and this lock.
-        if prev >= priority || (priority == QUEUED && p.warmed.load(Ordering::Relaxed)) {
+        if prev >= priority || (priority <= QUEUED && p.warmed.load(Ordering::Relaxed)) {
             return None;
         }
         p.queue_state.store(priority, Ordering::Relaxed);
+        if priority == DEFERRED {
+            p.was_deferred.store(true, Ordering::Relaxed);
+            self.background.push_back(p.clone());
+            self.deferred_count += 1;
+            return Some(false);
+        }
+        if prev == DEFERRED {
+            // The old entry becomes a tombstone. Promotion is O(1).
+            self.deferred_count -= 1;
+        }
         if priority == REQUESTED {
             self.requested.push_back(p.clone());
         } else if p.computes() {
@@ -2519,7 +2552,7 @@ impl Queue {
                 _ => self.queued.push_back(p.clone()),
             }
         }
-        Some(prev == NOT_QUEUED)
+        Some(prev <= DEFERRED)
     }
 
     fn begin(&mut self, worker: usize, p: &Pending) {
@@ -2644,7 +2677,7 @@ fn set_worker_phase(flag: &AtomicBool, active: bool) {
 fn claim_without_workers(p: &Pending, priority: u8) -> bool {
     let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
     if p.queue_state.load(Ordering::Relaxed) != NOT_QUEUED
-        || (priority == QUEUED && p.warmed.load(Ordering::Relaxed))
+        || (priority <= QUEUED && p.warmed.load(Ordering::Relaxed))
     {
         return false;
     }
@@ -2661,7 +2694,7 @@ fn start(p: &Arc<Pending>, priority: u8) {
         return;
     }
     if !workers() {
-        if claim_without_workers(p, priority) {
+        if priority != DEFERRED && claim_without_workers(p, priority) {
             p.make_caught();
         }
         return;
@@ -2670,6 +2703,16 @@ fn start(p: &Arc<Pending>, priority: u8) {
     if let Some(new) = queue.push(p, priority) {
         if new {
             PEAK.fetch_max(WAITING.fetch_add(1, Ordering::Relaxed) + 1, Ordering::Relaxed);
+        }
+        if priority == DEFERRED || p.was_deferred.load(Ordering::Relaxed) {
+            caldas::report(queue.deferred_count);
+        }
+        if priority == DEFERRED {
+            // Only worker zero drains optional work. Wake it on empty -> nonempty.
+            if queue.deferred_count == 1 {
+                Work::Any.signal().notify_all();
+            }
+            return;
         }
         for work in Work::wake_targets(priority) {
             work.signal().notify_one();
@@ -2709,7 +2752,7 @@ fn leaves(index: usize, steady: usize, holding: bool) -> bool {
     index >= steady && !holding
 }
 
-fn next(worker: usize, plan: &WorkerPlan) -> Option<Arc<Pending>> {
+fn next(worker: usize, plan: &WorkerPlan, resume: Option<Instant>) -> Option<(Arc<Pending>, bool)> {
     let drawn_floor = drawn_preload_floor();
     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
     let cap = in_world_worker_cap();
@@ -2752,7 +2795,24 @@ fn next(worker: usize, plan: &WorkerPlan) -> Option<Arc<Pending>> {
             }
         };
         if let Some(p) = popped {
-            return Some(p);
+            return Some((p, false));
+        }
+        if worker == 0 && !bulk && !queue.background.is_empty() {
+            // Timed, interruptible waits release QUEUE. A live request wakes
+            // a worker immediately, even when memory or frame pacing is poor.
+            let delay = caldas::delay(resume, Instant::now());
+            if delay.is_zero() && caldas::idle() && caldas::room(avail_memory_headroom()) {
+                let job = queue.pop_background(worker);
+                caldas::report(queue.deferred_count);
+                if let Some(p) = job {
+                    return Some((p, true));
+                }
+            } else {
+                let poll = if delay.is_zero() { Duration::from_millis(200) } else { delay };
+                queue.done(worker);
+                queue = work.signal().wait_timeout(queue, poll).unwrap_or_else(|e| e.into_inner()).0;
+                continue;
+            }
         }
         queue = work.signal().wait(queue).unwrap_or_else(|e| e.into_inner());
     }
@@ -3347,6 +3407,7 @@ fn workers() -> bool {
                     // title thread's do not (`super::blobs::queue`).
                     super::blobs::waits_for_room();
                     let mut current_bulk = None;
+                    let mut resume = None;
                     sync_worker_priority(bulk_building(), &mut current_bulk);
                     loop {
                         if leaves(i, plan.steady, startup_active()) {
@@ -3360,11 +3421,28 @@ fn workers() -> bool {
                             sync_driver_compiler_priority(false);
                         }
                         let asked = Instant::now();
-                        let Some(p) = next(i, &plan) else {
+                        let Some((p, background)) = next(i, &plan, resume) else {
                             WORKERS.fetch_sub(1, Ordering::Relaxed);
                             return;
                         };
-                        worker_makes(&p, asked, |p| p.make(prebind_on_worker));
+                        // A sleeping worker can cross a phase boundary in next().
+                        sync_worker_priority(!background && bulk_building(), &mut current_bulk);
+                        if background {
+                            let began = Instant::now();
+                            p.make_with(|p| p.make(false));
+                            // Bound background DXIL residency on small PCs. Only
+                            // discard bytes verified against their disk copy.
+                            if avail_memory_headroom().is_some_and(|(commit, ram)| commit.min(ram) < RESUME_BYTES) {
+                                for shader in &p.shaders {
+                                    let quad = p.base.is_some() && shader.stage == "pixel";
+                                    let _ = shader.shed_dxil_if_safe(quad);
+                                    let _ = shader.shed_unreplaced_if_safe();
+                                }
+                            }
+                            resume = Some(Instant::now() + caldas::cooldown(began.elapsed()));
+                        } else {
+                            worker_makes(&p, asked, |p| p.make(prebind_on_worker));
+                        }
                     }
                 });
             if let Err(e) = spawned {
@@ -3438,7 +3516,7 @@ fn say_drained() {
             translating_s = super::TRANSLATION_NS[0].load(Ordering::Relaxed) / 1_000_000_000,
             waiting_for_translations_s =
                 super::TRANSLATION_NS[1].load(Ordering::Relaxed) / 1_000_000_000,
-            "host pipelines: all made"
+            "host pipelines: foreground batch complete"
         );
     }
 }
@@ -3812,7 +3890,7 @@ mod tests {
         assert_eq!(effective_compile_slots(0, Some(0)), 1);
     }
 
-    fn test_shader(stage: &'static str, hash: &str) -> Arc<Shader> {
+    pub(super) fn test_shader(stage: &'static str, hash: &str) -> Arc<Shader> {
         Arc::new(Shader {
             stage,
             hash: hash.to_owned(),

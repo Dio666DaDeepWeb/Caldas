@@ -1,14 +1,30 @@
-# Caldas 0.7.3 R1
+# Caldas 0.7.3 R2
 
-Versão comunitária independente baseada no [VODKA 0.7.3 de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/8ae22b02f19c15bf0da60a8f0d4fb076004e88f7). Alterações de 14 de dezembro de 2026. Licença GPL-3.0-or-later. Os créditos originais estão em UPSTREAM.md e nos avisos das dependências.
+Versão comunitária independente baseada no [VODKA 0.7.3 de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/8ae22b02f19c15bf0da60a8f0d4fb076004e88f7). Alterações de 14 e 15 de dezembro de 2026. Licença GPL-3.0-or-later. Os créditos originais estão em UPSTREAM.md e nos avisos das dependências.
 
 O pacote inclui o lançador Caldas, o motor e os shaders de substituição compilados a partir do código do projeto. O utilizador fornece o jogo e as bibliotecas proprietárias. A primeira utilização pode renovar a cache de shaders. Não é preciso apagá-la. Consulta Launcher.md no pacote ou caldas-launcher/README.md no código-fonte.
 
-## Pré-lançamento 0.7.3 R1
+## Pré-lançamento 0.7.3 R2
 
 O Caldas integra o VODKA 0.7.3 com as alterações de alocação de texturas, cache e preparação dos comandos de desenho. O F9 separa os FPS renderizados da taxa de saída com geração de fotogramas, quando disponível. O painel de compilação mostra o progresso do lote atual. As pré-visualizações usam dados simulados.
 
-Passaram 1161 testes Rust em cinco pacotes, com 42 ignorados. O autoteste do lançador usa ficheiros fictícios. Não houve sessão de jogo. Faltam comparar os FPS, a VRAM e a qualidade visual no mesmo percurso. Os 96 shaders DXIL foram compilados localmente com DXC 1.9. O pacote inclui também os 86 ficheiros auxiliares da versão de origem.
+O autoteste do lançador usa ficheiros fictícios. A R2 foi testada fora do jogo. Faltam comparar os FPS, a VRAM e a qualidade visual no mesmo percurso. Os 96 shaders DXIL foram compilados localmente com DXC 1.9. O pacote inclui também os 86 ficheiros auxiliares da versão de origem.
+
+### Compilação com prioridade ao jogo
+
+O lançador envia `CALDAS_PIPELINES=priority` ao motor e mantém `LARP_LAZY_PIPELINES=0`. A fila principal inclui computação, pipelines já usadas, as variantes de máscara registadas e passes críticos. O motor continua a esperar por essa fila e pela leitura do histórico. A fila opcional fica fora dessa espera. Uma tarefa que o jogo pedir passa à frente da fila. Se já estiver em compilação, o desenho aguarda o resultado. O primeiro uso de uma pipeline nova ainda pode interromper um fotograma.
+
+Só um trabalhador de prioridade reduzida pode iniciar tarefas opcionais. A admissão exige pelo menos 2 GiB de RAM disponível e de margem de memória comprometida no Windows. Um pico no tempo de fotograma suspende novas admissões durante 30 fotogramas estáveis. Uma compilação já entregue ao controlador pode terminar. O trabalho em segundo plano pode permanecer suspenso enquanto a memória estiver apertada ou os fotogramas demorarem mais de 50 ms.
+
+Em **Gráficos → Compilação de pipelines**, escolhe **Clássico** para repor a fila anterior ou **A pedido** para usar a opção de compilação tardia. A seleção de prioridade aplica-se ao arranque normal. **Preparar shaders → Completo** continua a pedir todas as pipelines disponíveis.
+
+### Como avaliar a R2
+
+1. Compara os modos **Clássico** e **Prioridade ao jogo** com o mesmo save, percurso, controlador e definições. Fecha cada sessão normalmente. Repete com a ordem inversa e distingue a primeira utilização da cache já preparada.
+2. Usa `python -I pipeline-report.py primeiro-play.log segundo-play.log` na pasta da distribuição, indicando os caminhos dos ficheiros em `%LOCALAPPDATA%\CaldasLauncher\logs`. O relatório fica no terminal e preserva a ordem dos ficheiros. O script na árvore de código está em `scripts/pipeline-report.py`.
+3. `phase_waits_ms` mede apenas as esperas nas fases de renderização. `median_render_fps` usa as amostras de pelo menos 3000 desenhos por fotograma. `samples_with_missing_pipeline_draws` conta as amostras com desenhos em falta por pipeline indisponível. Campos vazios ou nulos indicam dados insuficientes. Verifica também a imagem, as sombras e a fluidez ao mudar de zona.
+
+O teste sintético usa 96 000 tarefas. Para projetar a divisão das filas sem iniciar o jogo, aponta `CALDAS_TEST_HISTORY` para uma cópia local de `cache/pipelines` e executa `cargo test --locked -p larp-gpu --lib caldas_history_projection -- --ignored --nocapture`. Esta projeção usa os registos de criação e desenho. Não carrega os shaders e pode omitir indícios de visibilidade presentes apenas nos seus dados. Contagens de tarefas não medem tempo de carregamento nem FPS.
 
 ## Histórico de laboratório da versão 0.7.1 R1
 
@@ -41,6 +57,8 @@ A corrida de 0.7.1 R1 está em docs/texture-trial/rtx5060-071.txt. Foram usadas 
 
 No Windows, a pasta de teste contém `Testar-Caldas.cmd`, `texture-trial.py` e `runtime`. O comparador requer Python 3.10 ou superior, o perfil principal VODKA com Series S, 1920×1080 e DLSS, os runtimes do VODKA e uma cópia própria do jogo. A pasta só com o código-fonte requer compilação primeiro.
 
+O comparador de texturas mantém o agendamento clássico nos dois lados do teste de alocação.
+
 1. Fecha o jogo. Abre `Testar-Caldas.cmd`. A opção **V** verifica a ligação dos módulos sem executar o jogo. **O** usa o motor da instalação VODKA com os mesmos shaders de substituição do teste e uma cache separada. **B** inicia o Caldas. **C** compara O com B. **A** inicia o mesmo binário com as duas alterações desligadas. **R** compara as últimas sessões A e B.
 2. Deixa a cache de teste aquecer. Repete o mesmo percurso na cidade com o mesmo save e câmara durante cerca de cinco minutos. Para reduzir a influência da ordem, faz uma segunda comparação pela ordem inversa. Mantém as definições e a geração de fotogramas iguais. Fecha o jogo normalmente entre sessões.
 3. Usa F9 para conferir a resolução interna e os tempos de fotograma. Compara também capturas paradas no mesmo ponto. Procura texturas ausentes, cintilação e diferenças de detalhe. Uma sessão longa ajuda a detetar retenção de memória.
@@ -59,7 +77,7 @@ cl /nologo /std:c++17 /EHsc /O2 /MD /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR /DNDE
 python -I scripts\build-caldas.py
 ```
 
-O último comando cria uma distribuição de teste em `dist/Caldas-0.7.3`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.7.3-8ae22b0-r1`.
+O último comando cria uma distribuição de teste em `dist/Caldas-0.7.3-R2`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.7.3-8ae22b0-r2`.
 
 Para isolar regressões no runtime, define `LARP_TEX_LOCAL_INFO=0` ou `LARP_TEX_REUSE_GAPS=0` antes de o iniciar diretamente. Os dois valores a zero repõem a política anterior. O comparador configura ambos automaticamente.
 

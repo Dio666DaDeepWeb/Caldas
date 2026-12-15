@@ -1,4 +1,4 @@
-# Caldas 0.7.3 R1 · Windows x64
+# Caldas 0.7.3 R2 · Windows x64
 
 ## English
 
@@ -8,6 +8,7 @@ Extract the full Windows ZIP to a new folder. Keep **Caldas.exe** beside **runti
 - **Settings → Language** starts in English and remembers your selection. This also sets the F9 and pipeline language on the next launch.
 - **Settings → In-game display** sets the F9 view, size and pipeline visibility. New profiles start in compact mode and use automatic worker selection. Old profiles keep their worker count and whether F9 was hidden. F9 cycles compact, full and hidden. The progress bar covers the current pipeline batch.
 - **Settings → Prepare shaders** can warm the cache before playing. Fast translates shaders, Balanced also uses draw history and Full requests every available pipeline. The first run may take longer after this upgrade.
+- **Graphics → Pipeline compilation** defaults to **Play first** on installation and when upgrading an R1 profile. **Classic** restores the original startup queue. **On demand** restores lazy compilation. The top bar counts foreground work. The full F9 panel lists queued background jobs. First use may stall if a needed pipeline is still missing.
 - **Graphics** applies changes on the next launch. Default clears a picture override. Press F9 during play for the performance overlay.
 - **Mods** imports native DLL and ASI plugins disabled. Enable an individual plugin and the master switch to use it. Only enable trusted files. They run with your Windows account permissions.
 - **Saves** copies the detected profile on first use. Later imports show both dates and preserve a backup. Choose **Another folder → Browse** for a copy from another PC. Select the folder named **data**, **7952987A** or **saves**. New progress stays local. A computer without a local copy cannot retrieve saves remotely.
@@ -20,6 +21,7 @@ Extrai o ZIP completo para uma pasta nova. Mantém **Caldas.exe** ao lado de **r
 - Muda o idioma em **Settings → Language → Português**. Volta a inglês em **Definições → Idioma → English**. O F9 e a compilação seguem o idioma do lançador no próximo arranque. O idioma do jogo é independente.
 - Em **Definições → Painéis no jogo**, escolhe a vista inicial, o tamanho do F9 e a visibilidade do progresso. F9 alterna entre compacto, completo e desligado. A barra indica o progresso do lote atual. Os perfis novos começam na vista compacta e com seleção automática de threads. Os anteriores mantêm o número de threads e a visibilidade inicial do F9.
 - Em **Definições → Instalação**, confirma as pastas e escolhe **Verificar**. Para preparar a cache antes de jogar, escolhe **Preparar shaders**. O modo equilibrado usa o histórico de desenho. O modo completo pode demorar mais.
+- Em **Gráficos → Compilação de pipelines**, a R2 começa com **Prioridade ao jogo**, inclusive em perfis antigos. **Clássico** recupera a fila original. **A pedido** corresponde à opção anterior de compilação a pedido. A barra superior conta as tarefas prioritárias. No F9 completo, **PSOs em fundo** mostra quantas tarefas opcionais aguardam. Pode haver uma pausa na primeira utilização de uma pipeline em falta.
 - **Gráficos** guarda as opções para o próximo arranque. F9 muda a vista do painel de desempenho.
 - **Mods** importa os plugins desativados. Ativa apenas ficheiros de confiança, tanto no interruptor individual como no geral.
 - Em **Saves**, a primeira utilização copia o perfil detetado. Nas importações seguintes, confere as datas. Fica uma cópia de segurança do progresso anterior. Para uma cópia de outro PC, abre **Outra pasta → Escolher** e seleciona **data**, **7952987A** ou **saves**. Não há sincronização pela Internet.
@@ -34,4 +36,4 @@ As cópias de segurança não expiram. Controla o espaço livre e mantém as pas
 
 Use the .NET 8 SDK and `dotnet publish Caldas.csproj -c Release -o bin/desktop` in the launcher directory. For the complete package see CALDAS.md. Run `Caldas.exe --selftest` in a disposable, writable test folder with the adjacent runtime. The test renders both languages, verifies launch options and exercises settings, plugins, restore and import using synthetic files. It cannot start the runtime.
 
-Caldas desktop interface, 14 December 2026. GPL-3.0-or-later. Based on [VODKA 0.7.3](https://github.com/skuza-oss/vodka/releases/tag/v0.7.3). See LICENSE and the upstream credits.
+Caldas desktop interface, 14–15 December 2026. GPL-3.0-or-later. Based on [VODKA 0.7.3](https://github.com/skuza-oss/vodka/releases/tag/v0.7.3). See LICENSE and the upstream credits.

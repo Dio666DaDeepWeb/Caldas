@@ -873,6 +873,10 @@ mod sampler {
             // queue's count holds both).
             let [made, loaded, making, waiting] = crate::pipeline::host_counts();
             rows.push(Row { band: Band::Rule, spans: vec![] });
+            let background = crate::pipeline::background_left();
+            if background != 0 {
+                rows.push(line(tr("Background PSOs", "PSOs em fundo"), background.to_string(), Tone::Dim));
+            }
             rows.push(line(tr("Heap reuses", "Reutilizacoes"), crate::texheap::gap_hits().to_string(), Tone::Now));
             rows.push(line("Pipelines", format!("{}", made + loaded), Tone::Value));
             if waiting > 0 {

@@ -1,4 +1,4 @@
-"""VODKA Caldas 0.7.3 R1. Local Windows A/B runner. GPL-3.0-or-later."""
+"""VODKA Caldas 0.7.3 R2. Local Windows A/B runner. GPL-3.0-or-later."""
 import datetime
 import hashlib
 import json
@@ -152,6 +152,8 @@ def main():
         LARP_SUBRENDER_WORKERS=str(options["subrenderWorkers"]),
         LARP_LAZY_PIPELINES=str(int(options["lazyPipelines"])),
         LARP_TEX_REUSE_GAPS=toggled, LARP_TEX_LOCAL_INFO=toggled)
+    # The allocator A/B test keeps the same original scheduler on both sides.
+    env.pop("CALDAS_PIPELINES", None)
     if mode == "O":
         del env["LARP_TEX_REUSE_GAPS"], env["LARP_TEX_LOCAL_INFO"]
     if options.get("dlssPreset") not in (None, "default"):
