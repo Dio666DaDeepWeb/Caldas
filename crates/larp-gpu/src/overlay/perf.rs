@@ -647,20 +647,20 @@ mod sampler {
     /// A pool's colour, harmonized with the VODKA launcher theme palette.
     fn colour(pool: Pool) -> [u8; 3] {
         match pool {
-            Pool::Streamed => [0xf9, 0x73, 0x16],   // Ember orange
-            Pool::Textures => [0xfb, 0xbf, 0x24],   // Warm amber
-            Pool::Copies => [0x4a, 0xde, 0x80],     // Ready green
-            Pool::FedHeap => [0x38, 0xbd, 0xf8],    // Crisp sky
-            Pool::Geometry => [0xc0, 0x84, 0xfc],   // Soft violet
-            Pool::RayTracing => [0xf8, 0x71, 0x71], // Coral red
-            Pool::Bind => [0x2d, 0xd4, 0xbf],       // Teal
-            Pool::FrameGen => [0xf4, 0x72, 0xb6],   // Rose
-            Pool::Sharpen => [0x86, 0xef, 0xac],    // Mint
-            Pool::RayReconstruction => [0x81, 0x8c, 0xf8], // Periwinkle
-            Pool::Upload => [0xa3, 0xe6, 0x35],     // Lime
-            Pool::ReadBack => [0xd6, 0xb2, 0x8a],   // Sand
-            Pool::Diagnostics => [0xa8, 0x9f, 0x96],// Warm stone
-            Pool::AliasPool => [0xfd, 0xe0, 0x47],  // Bright gold
+            Pool::Streamed => [255, 108, 188],
+            Pool::Textures => [80, 238, 230],
+            Pool::Copies => [177, 128, 255],
+            Pool::FedHeap => [80, 175, 255],
+            Pool::Geometry => [226, 145, 255],
+            Pool::RayTracing => [255, 93, 124],
+            Pool::Bind => [28, 183, 166],
+            Pool::FrameGen => [255, 176, 223],
+            Pool::Sharpen => [137, 255, 201],
+            Pool::RayReconstruction => [133, 138, 255],
+            Pool::Upload => [178, 232, 127],
+            Pool::ReadBack => [164, 213, 255],
+            Pool::Diagnostics => [176, 172, 206],
+            Pool::AliasPool => [255, 225, 133],
         }
     }
 
@@ -773,7 +773,7 @@ mod sampler {
                 let after = rate.len() as u16 * 2 + 1;
                 head.push(span(0, rate, Tone::Heading));
                 head.push(span(after, "FPS", Tone::Value));
-                head.push(right(format!("{:.1} ms", sum / n as f32), Tone::Value));
+                head.push(right(format!("{:.1} ms", sum / n as f32), Tone::Text));
             } else {
                 head.push(span(0, "-", Tone::Dim));
                 head.push(span(3, "FPS", Tone::Dim));

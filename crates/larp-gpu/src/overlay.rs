@@ -233,9 +233,8 @@ impl Look {
 }
 
 /// Theme palette for all in-game overlays (F9 performance HUD, F10 settings
-/// menu, and pipeline compilation banner). Mirrors the VODKA launcher's CSS
-/// design tokens (`launcher/src/theme.css`), defaulting to **Ember** (dark
-/// volcanic charcoal & orange) and overridable via `LARP_OVERLAY_THEME`.
+/// menu, and pipeline compilation banner). Caldas uses a midnight palette
+/// unless the user selects an explicit LARP_OVERLAY_THEME.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct OverlayPalette {
     bg: [u8; 3],
@@ -269,6 +268,22 @@ fn parse_hex_rgb(value: &str) -> Option<[u8; 3]> {
 }
 
 impl OverlayPalette {
+    const CALDAS: Self = Self {
+        bg: [13, 13, 36],
+        bg_elevated: [35, 25, 68],
+        surface: [47, 45, 86],
+        surface_hover: [66, 64, 112],
+        border: [67, 57, 110],
+        border_strong: [98, 86, 154],
+        fg: [250, 249, 255],
+        fg_muted: [190, 188, 227],
+        fg_subtle: [149, 149, 198],
+        accent: [255, 108, 188],
+        ok: [80, 238, 230],
+        warn: [255, 225, 133],
+        danger: [255, 93, 124],
+    };
+
     const EMBER: Self = Self {
         bg: [0x0c, 0x0b, 0x0a],
         bg_elevated: [0x14, 0x12, 0x10],
@@ -427,13 +442,7 @@ fn palette() -> &'static OverlayPalette {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(|s| OverlayPalette::parse(&s))
-            .unwrap_or(OverlayPalette {
-                bg: [16, 17, 20], bg_elevated: [31, 33, 40], surface: [47, 51, 62],
-                border: [57, 60, 70], border_strong: [80, 84, 99],
-                fg: [250, 250, 252], fg_muted: [184, 191, 208],
-                accent: [255, 152, 110], ok: [110, 226, 189], warn: [255, 199, 98],
-                ..OverlayPalette::EMBER
-            })
+            .unwrap_or(OverlayPalette::CALDAS)
     })
 }
 
@@ -565,6 +574,27 @@ fn raster(panel: &Panel, look: Look) -> Picture {
             }
         }
     };
+    // A fixed number of small spans keeps repaint work bounded at high DPI.
+    // Keep explicit themes and warning/memory meters in their own colours.
+    let neon = *p == OverlayPalette::CALDAS;
+    let violet = if neon { [173, 131, 255] } else { p.accent };
+    let ribbon = |paint: &mut dyn FnMut(u32, u32, u32, u32, [u8; 3]), left, top, right: u32, bottom| {
+        if !neon {
+            paint(left, top, right, bottom, p.accent);
+            return;
+        }
+        let length = right.saturating_sub(left);
+        let steps = length.min(48);
+        for i in 0..steps {
+            let t = i as f32 / steps.saturating_sub(1).max(1) as f32;
+            let colour = if t < 0.5 {
+                blend(p.accent, violet, t * 2.0)
+            } else {
+                blend(violet, p.ok, t * 2.0 - 1.0)
+            };
+            paint(left + length * i / steps, top, left + length * (i + 1) / steps, bottom, colour);
+        }
+    };
     if look.border {
         fill(0, 0, width, one, p.border_strong);
         fill(0, height - one, width, height, p.border_strong);
@@ -588,9 +618,9 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                         let shift = i.abs_diff(10);
                         let (end, colour) = match i {
                             0..=4 => (29 - i, p.accent),
-                            8..=11 => (29 - i, [255, 116, 105]),
-                            15..=19 => (36 - i, [250, 78, 118]),
-                            _ => (shift + 6, [255, 116, 105]),
+                            8..=11 => (29 - i, violet),
+                            15..=19 => (36 - i, p.ok),
+                            _ => (shift + 6, violet),
                         };
                         fill(px(x + shift), px(y + 7 + i), px(x + end), px(y + 8 + i), colour);
                     }
@@ -632,7 +662,11 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                 let mut at = 0u64;
                 for &(len, colour) in parts {
                     let next = (at + u64::from(len)).min(u64::from(u16::MAX));
-                    fill(along(at), top, along(next), bottom, colour);
+                    if parts.len() == 1 && *thick == 6 && mark.is_none() && colour == p.accent {
+                        ribbon(&mut fill, along(at), top, along(next), bottom);
+                    } else {
+                        fill(along(at), top, along(next), bottom, colour);
+                    }
                     at = next;
                 }
                 if let Some(mark) = mark {
@@ -670,7 +704,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
     }
     if look.border {
         let stripe = px(2).max(1);
-        fill(one, one, width.saturating_sub(one), (one + stripe).min(height), p.accent);
+        ribbon(&mut fill, one, one, width.saturating_sub(one), (one + stripe).min(height));
     }
     for (column, top, big, text, colour) in texts {
         for (i, c) in text.chars().enumerate() {

@@ -20,7 +20,7 @@ pub(crate) fn title(width: u16, caption: &str) -> Row {
         band: Band::Title,
         spans: vec![
             label(3, "CALDAS", Tone::Heading),
-            label(width.saturating_sub(caption.len() as u16), caption, Tone::Value),
+            label(width.saturating_sub(caption.len() as u16), caption, Tone::Now),
         ],
     }
 }
@@ -56,14 +56,19 @@ pub(crate) fn pipelines(made: u64, total: u64, limit: Option<(bool, usize)>, por
         meter(done, total, super::accent_rgb(), 6),
     ];
     let status = match (portuguese, total, remaining) {
-        (true, 0, _) => "A preparar a fila".to_owned(),
-        (false, 0, _) => "Preparing queue".to_owned(),
-        (true, _, 0) => "A concluir".to_owned(),
-        (false, _, 0) => "Finishing".to_owned(),
-        (true, _, n) => format!("Por compilar   {}", compact_count(n)),
-        (false, _, n) => format!("Remaining   {}", compact_count(n)),
+        (true, 0, _) => "A preparar a fila",
+        (false, 0, _) => "Preparing queue",
+        (true, _, 0) => "A concluir",
+        (false, _, 0) => "Finishing",
+        (true, _, _) => "Por compilar",
+        (false, _, _) => "Remaining",
     };
-    rows.push(Row { band: Band::Plain, spans: vec![label(0, status, Tone::Dim)] });
+    let mut spans = vec![label(0, status, Tone::Dim)];
+    if remaining > 0 {
+        let count = compact_count(remaining);
+        spans.push(label(WIDTH - count.len() as u16, count, Tone::Value));
+    }
+    rows.push(Row { band: Band::Plain, spans });
     if let Some((commit, slots)) = limit {
         let resource = if commit { "Windows commit" } else if portuguese { "RAM" } else { "available RAM" };
         let message = if portuguese {

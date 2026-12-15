@@ -10,12 +10,12 @@ BUILD = re.compile(r"VODKA-BUILD-ID:caldas-0\.7\.3-8ae22b0-r1(?:-perf([12]))?;")
 SAMPLE = re.compile(r"host: (\d+(?:\.\d+)?) fps, (\d+(?:\.\d+)?) ms/frame .*? (\d+) draws/frame; dropped per frame: (\d+) without a host pipeline")
 DLSS = re.compile(r'DLSS: feature made render=(\S+) output=(\S+) perf_quality=(\d+) preset="(.*?)"')
 HITCH = re.compile(r"hitch: frame interval exceeded threshold .*? draws=(\d+)\b")
-CURRENT = "0.8.0"
+CURRENT = "0.8.1"
 CALDAS = re.compile(r"VODKA-BUILD-ID:caldas-(\d+\.\d+\.\d+);")
 INTERVAL = re.compile(r"times between presents over (\d+) frames: .*?total interval (\d+) us")
 MIN_DRAWS = 3000
 WINDOW = re.compile(r"Caldas window: frames=(\d+) (.+?) \(per frame,")
-BASELINES = ("R1", "R1 Performance 1 ON", "R1 Performance 2 ON")
+BASELINES = ("R1", "R1 Performance 1 ON", "R1 Performance 2 ON", "Caldas 0.8.0 OFF", "Caldas 0.8.0 ON")
 BANDS = [(3000, 6000), (6000, 8000), (8000, 10**9)]
 
 

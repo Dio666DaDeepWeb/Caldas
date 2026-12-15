@@ -1,4 +1,4 @@
-"""VODKA Caldas 0.8.0. Local Windows A/B runner. GPL-3.0-or-later."""
+"""VODKA Caldas 0.8.1. Local Windows A/B runner. GPL-3.0-or-later."""
 import datetime
 import hashlib
 import json

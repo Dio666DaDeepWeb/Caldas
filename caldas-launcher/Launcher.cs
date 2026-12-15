@@ -22,7 +22,7 @@ using IOPath=System.IO.Path;
 
 namespace Caldas;
 internal sealed partial class Launcher:Window {
-    const string BackgroundInk="#101114", Bright="#F9F9FF",Dim="#A8ADB4", PanelFill="#1A1C20",Stroke="#303238",Coral="#FF986E";
+    const string BackgroundInk="#0D0D24", Bright="#FBFAFF", Dim="#BCBBDD", PanelFill="#191835", Stroke="#35325C";
     const string Clear="#00000000";
     static SolidColorBrush Paint(string hex) {
         var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));b.Freeze();return b;
@@ -36,14 +36,14 @@ internal sealed partial class Launcher:Window {
     readonly ContentControl status=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch};
     readonly ContentControl menu=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch};
     readonly DispatcherTimer toastTimer=new(){Interval=TimeSpan.FromSeconds(4)};
-    readonly BitmapImage logo;
+    readonly BitmapFrame logo;
     bool test;
     static readonly string[] navIcon={"\uE80F","\uE7F4","\uECAA","\uE74E","\uE713"};
     string[] Tabs=>new[]{T("Home","Início"),T("Graphics","Gráficos"),"Mods","Saves",T("Settings","Definições")};
     public Launcher(Profile profile,bool testing) {
         p=profile;test=testing;
         Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Skin.xaml")});
-        Title="Caldas Launcher · 0.8.0";FontFamily=new FontFamily("Segoe UI");FontSize=14;
+        Title="Caldas Launcher · 0.8.1";FontFamily=new FontFamily("Segoe UI");FontSize=14;
         Background=Paint(BackgroundInk);Foreground=Paint(Bright);
         Width=Math.Min(1150,SystemParameters.WorkArea.Width-36);
         Height=Math.Min(785,SystemParameters.WorkArea.Height-30);
@@ -52,7 +52,9 @@ internal sealed partial class Launcher:Window {
         WindowChrome.SetWindowChrome(this,new WindowChrome {CaptionHeight=0,ResizeBorderThickness=new Thickness(6),CornerRadius=new CornerRadius(0),GlassFrameThickness=new Thickness(0),UseAeroCaptionButtons=false});
         WindowStartupLocation=WindowStartupLocation.CenterScreen;UseLayoutRounding=true;
         TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
-        logo=new BitmapImage(new Uri("pack://application:,,,/Mark.ico"));Icon=logo;
+        var icons=new IconBitmapDecoder(new Uri("pack://application:,,,/Mark.ico"),BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+        logo=icons.Frames.MaxBy(frame=>frame.PixelWidth)!;
+        Icon=logo;
         shell.RowDefinitions.Add(new RowDefinition{Height=new GridLength(68)});
         shell.RowDefinitions.Add(new RowDefinition());
         shell.RowDefinitions.Add(new RowDefinition{Height=new GridLength(46)});
@@ -93,28 +95,32 @@ internal sealed partial class Launcher:Window {
     void Safe(Action a) {
         try{a();}catch(Exception ex){if(test)throw;MessageBox.Show(this,ex.Message,"Caldas",MessageBoxButton.OK,MessageBoxImage.Warning);Go(current);}
     }
-    Button Btn(object content,Action click,string bg="#25283A",string border="#383C52",double pad=16) {
+    Button Btn(object content,Action click,string bg="#25234A",string border="#4B4677",double pad=16) {
         var b=new Button{Content=content,Background=Paint(bg),BorderBrush=Paint(border),Padding=new Thickness(pad,10,pad,10)};
         b.Click+=(_,_)=>Safe(click);return b;
     }
     Button ActionBtn(string text,string glyph,Action click,bool primary=false) {
-        var tone=primary?"#221724":Bright;
-        var b=Btn(Line(IconText(glyph,16,tone),Gap(9),Text(text,14,tone,true)),click,primary?Coral:"#23252A",primary?Clear:"#393C43");
+        var tone=primary?"#230F2C":Bright;
+        var b=Btn(Line(IconText(glyph,16,tone),Gap(9),Text(text,14,tone,true)),click,primary?Pink:"#262346",primary?Clear:"#514975");
+        if(primary)b.Background=Fade("#FF88D1","#FF60A8");
         Label(b,text);return b;
     }
     void Header() {
         var grid=new Grid{Margin=new Thickness(24,0,14,0),Background=Brushes.Transparent};
         grid.MouseLeftButtonDown+=(_,e)=>{if(e.ClickCount==2)Maximize();else if(e.LeftButton==MouseButtonState.Pressed)DragMove();};
         var brand=Text("CALDAS",23,Bright,true);brand.FontFamily=new FontFamily("Segoe UI Black");brand.FontStyle=FontStyles.Italic;
-        var logotype=Line(new Image{Source=logo,Width=40,Height=40},Gap(8),brand);
+        var mark=new Image{Source=logo,Width=40,Height=40};
+        RenderOptions.SetBitmapScalingMode(mark,BitmapScalingMode.HighQuality);
+        var logotype=Line(mark,Gap(8),brand);
         logotype.HorizontalAlignment=HorizontalAlignment.Left;grid.Children.Add(logotype);
         var tabs=Line();tabs.HorizontalAlignment=HorizontalAlignment.Center;tabs.Margin=new Thickness(34,0,0,0);
         for(int i=0;i<5;i++){
-            int n=i;var col=n==current?Coral:Dim;
-            var tab=Btn(Line(IconText(navIcon[n],16,col),Gap(8),Text(Tabs[n],14,col,true)),()=>{if(!working)Go(n);},Clear,Clear,Width<1030?9:15);
+            int n=i;var col=n==current?Aqua:Dim;
+            var tab=Btn(Line(IconText(navIcon[n],16,col),Gap(8),Text(Tabs[n],14,n==current?Bright:Dim,true)),()=>{if(!working)Go(n);},Clear,Clear,Width<1030?9:15);
             Label(tab,Tabs[n]);tab.Height=44;
+            if(n==current)tab.Background=Fade("#34204B","#212044");
             var slot=new Grid{Height=68};slot.Children.Add(tab);
-            if(n==current)slot.Children.Add(new Border{Background=Paint(Coral),VerticalAlignment=VerticalAlignment.Bottom,Height=3,CornerRadius=new CornerRadius(2),Margin=new Thickness(14,0,14,0)});
+            if(n==current)slot.Children.Add(new Border{Background=Spectrum(),VerticalAlignment=VerticalAlignment.Bottom,Height=3,CornerRadius=new CornerRadius(2),Margin=new Thickness(14,0,14,0)});
             tabs.Children.Add(slot);
         }
         grid.Children.Add(tabs);
@@ -126,15 +132,15 @@ internal sealed partial class Launcher:Window {
             ControlButton("\uE8BB",T("Close","Fechar"),Close));
         controls.HorizontalAlignment=HorizontalAlignment.Right;
         grid.Children.Add(controls);
-        menu.Content=new Border{Child=grid,BorderBrush=Paint(Stroke),BorderThickness=new Thickness(0,0,0,1)};
+        menu.Content=new Border{Background=Fade("#201537","#11132F"),Child=grid,BorderBrush=Paint(Stroke),BorderThickness=new Thickness(0,0,0,1)};
     }
     void Maximize()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
     void Footer(string message="") {
         var ok=message.Length>0||p.Problems().Length==0;
         var msg=message.Length>0?message:working?T("Session in progress","Sessão em curso"):ok?T("Ready to play","Pronto para jogar"):T("Check your installation in Settings","Verifica a instalação nas Definições");
-        var dot=Box(Gap(8,8),message.Length>0?Coral:ok?"#6EE2B2":"#FFBF71",5,0,Clear);
+        var dot=Box(Gap(8,8),message.Length>0?Pink:ok?Aqua:"#FFE185",5,0,Clear);
         dot.VerticalAlignment=VerticalAlignment.Center;
-        var footer=Pair(Line(dot,Gap(10),Text(msg,13,Dim)),Line(Text("CALDAS",11,Dim,true),Gap(9),Text("0.8.0",12,Dim),Gap(16),Text("·",16,Dim),Gap(16),IconText("\uE774",14,Dim),Gap(7),Text(p.PT?"PT":"EN",12,Dim,true)));
+        var footer=Pair(Line(dot,Gap(10),Text(msg,13,Dim)),Line(Text("CALDAS",11,Dim,true),Gap(9),Text("0.8.1",12,Aqua),Gap(16),Text("·",16,Dim),Gap(16),IconText("\uE774",14,Violet),Gap(7),Text(p.PT?"PT":"EN",12,Dim,true)));
         footer.Margin=new Thickness(32,0,32,0);
         status.Content=new Border{BorderBrush=Paint(Stroke),BorderThickness=new Thickness(0,1,0,0),Child=footer};
     }
@@ -149,7 +155,9 @@ internal sealed partial class Launcher:Window {
             3=>T("Your Caldas progress is separate from the original VODKA profile.","O progresso do Caldas fica separado do perfil VODKA original."),
             _=>T("Choose your language, folders and startup preferences.","Escolhe o idioma, as pastas e as preferências de arranque.")};
         var launchBtn=ActionBtn(T("Play","Jogar"),"\uE768",()=>Launch(false),true);launchBtn.Height=43;launchBtn.VerticalAlignment=VerticalAlignment.Center;
-        var top=Pair(Stack(Text(Tabs[section],30,Bright,true),Gap(0,5),Text(note,14,Dim)),
+        var icon=Box(IconText(navIcon[section],22,Aqua),"#28204A",12,14,"#554581");
+        icon.VerticalAlignment=VerticalAlignment.Center;
+        var top=Pair(Line(icon,Gap(16),Stack(Text(Tabs[section],28,Bright,true),Gap(0,4),Text(note,14,Dim))),
             launchBtn);
         top.Margin=new Thickness(0,0,0,20);body.Children.Add(top);
         switch(section){case 1:GraphicsPage(body);break;case 2:ModsPage(body);break;case 3:SavesPage(body);break;case 4:SettingsPage(body);break;}
@@ -166,31 +174,52 @@ internal sealed partial class Launcher:Window {
             img.StreamSource=input;img.DecodePixelWidth=width;img.EndInit();img.Freeze();return img;
         } catch(Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or FormatException or ArgumentException) {return null;}
     }
-    FrameworkElement Home() {
+    FrameworkElement Home(string? previewFolder=null) {
+        var artFolder=previewFolder??p.Game;
         var g=new Grid();
         g.RowDefinitions.Add(new RowDefinition());
         g.RowDefinitions.Add(new RowDefinition{Height=new GridLength(110)});
-        var art=LocalArt(p.Game,"xbs_splash.png",1920);
+        var art=p.On("nightCover")?null:LocalArt(artFolder,"xbs_splash.png",1920);
         if(art!=null) {
-            var cover=new Border{Background=new ImageBrush(art){Stretch=System.Windows.Media.Stretch.UniformToFill,AlignmentY=AlignmentY.Center}};
-            g.Children.Add(cover);
+            var cover=new Border{Background=new ImageBrush(art){Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top}};
+            RenderOptions.SetBitmapScalingMode(cover,BitmapScalingMode.HighQuality);
+            // Keep the faces at the top and the logo visible on wide displays.
+            var stage=new Grid{Background=Fade("#231239","#111532"),ClipToBounds=true};
+            stage.SizeChanged+=(_,_)=>cover.MaxWidth=stage.ActualHeight*2.15;
+            stage.Children.Add(cover);
+            g.Children.Add(stage);
         } else {
-            var setup=Stack(Text("Grand Theft Auto VI",38,Bright,true),Gap(0,14),
-                Text(T("Choose the game folder in Settings to load its cover.","Seleciona a pasta do jogo nas Definições para carregar a capa."),15,Dim),
-                Gap(0,24),ActionBtn(T("Open settings","Abrir definições"),"\uE713",()=>Go(4)));
-            setup.VerticalAlignment=VerticalAlignment.Center;setup.HorizontalAlignment=HorizontalAlignment.Center;g.Children.Add(setup);
+            g.Children.Add(new Border{Background=Coast.Value});
+            if(p.Problems().Length!=0) {
+                var title=Stack(Text(T("Choose your game folder","Escolhe a pasta do jogo"),25,Bright,true),
+                    Gap(0,20),ActionBtn(T("Open settings","Abrir definições"),"\uE713",()=>Go(4)));
+                title.HorizontalAlignment=HorizontalAlignment.Left;
+                title.VerticalAlignment=VerticalAlignment.Center;
+                title.Margin=new Thickness(54,0,0,27);
+                g.Children.Add(title);
+            }
         }
+        var fade=new Border{Background=Fade("#000D0D24","#A00D0D24",true),Height=72,
+            VerticalAlignment=VerticalAlignment.Bottom,IsHitTestVisible=false};
+        g.Children.Add(fade);
+        var deckBar=new Border{Background=Fade("#24183D","#121637")};
+        Grid.SetRow(deckBar,1);g.Children.Add(deckBar);
+        var horizon=new Border{Background=Spectrum(),Height=2,VerticalAlignment=VerticalAlignment.Top};
+        Grid.SetRow(horizon,1);g.Children.Add(horizon);
         var play=ActionBtn(T("Play","Jogar"),"\uE768",()=>Launch(false),true);
         play.Width=165;play.Height=48;
         var check=ActionBtn(T("Verify","Verificar"),"\uE9D5",()=>Launch(true));
         check.Height=48;
         var latest=LastSave();
         var last=latest.HasValue?T("Last save  ","Último save  ")+latest.Value.ToString("dd/MM  HH:mm"):T("No save data","Sem progresso");
-        var profile=p.Get("resolution").Replace("x"," × ")+"    /    "+(p.Get("console")=="series-x"?"Series X":"Series S");
-        var info=Stack(Text("Grand Theft Auto VI",24,Bright,true),Gap(0,5),Text(profile+"    ·    "+last,14,Dim));
+        var profile=p.Get("console")=="series-x"?"Series X":"Series S";
+        var details=Line(IconText("\uE7F4",14,Aqua),Gap(7),Text(p.Get("resolution").Replace("x"," × "),13,Dim),
+            Gap(17),IconText("\uE7FC",15,Violet),Gap(7),Text(profile,13,Dim),
+            Gap(17),IconText("\uE74E",14,Pink),Gap(7),Text(last,13,Dim));
+        var info=Stack(Text("Grand Theft Auto VI",24,Bright,true),Gap(0,8),details);
         info.VerticalAlignment=VerticalAlignment.Center;
         var box=Line();
-        var tile=LocalArt(p.Game,"xbs_logo_150.png",120);
+        var tile=art!=null?null:LocalArt(artFolder,"xbs_logo_150.png",120);
         if(tile!=null){box.Children.Add(new Image{Source=tile,Height=60,Width=60});box.Children.Add(Gap(17));}
         box.Children.Add(info);
         var bar=Pair(box,Line(check,Gap(12),play));
@@ -209,8 +238,8 @@ internal sealed partial class Launcher:Window {
         "fast"=>T("Fast","Rápido"),"full"=>T("Full","Completo"),"1 level down"=>T("One level down","Menos um nível"),"2 levels down"=>T("Two levels down","Menos dois níveis"),
         "2x"=>"2×","3x"=>"3×","4x"=>"4×",_=>key.Replace("x"," × ")};
     StackPanel Group(StackPanel body,string title) {
-        var heading=Text(title.ToUpperInvariant(),12,Coral,true);heading.Margin=new Thickness(1,6,0,9);body.Children.Add(heading);
-        var s=Stack();var box=Box(s,PanelFill,5,0);
+        var heading=Text(title.ToUpperInvariant(),12,Pink,true);heading.Margin=new Thickness(1,6,0,9);body.Children.Add(heading);
+        var s=Stack();var box=Box(s,PanelFill,11,0);
         box.Margin=new Thickness(0,0,0,18);body.Children.Add(box);return s;
     }
     void Row(StackPanel group,string title,FrameworkElement action,string? desc=null) {
@@ -362,6 +391,8 @@ internal sealed partial class Launcher:Window {
     void SettingsPage(StackPanel body) {
         var group=Group(body,T("Launcher","Lançador"));
         Select(group,T("Language","Idioma"),"lang","en|pt",false,T("Applies to the launcher, F9 and pipeline progress.","Aplica-se ao lançador, ao F9 e à compilação de pipelines."));
+        Switch(group,T("Caldas night cover","Capa noturna do Caldas"),"nightCover",
+            T("Use the neon skyline on Home even when the game cover is available.","Mostra a cidade néon no Início mesmo quando há capa do jogo."));
         Switch(group,T("Minimize while playing","Minimizar durante o jogo"),"autoMinimize");
         Switch(group,T("Skip intro videos","Saltar vídeos de introdução"),"skipIntro");
         var hud=Group(body,T("In-game display","Painéis no jogo"));

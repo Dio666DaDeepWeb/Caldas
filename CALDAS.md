@@ -1,16 +1,18 @@
-# Caldas 0.8.0
+# Caldas 0.8.1
 
 Versão comunitária independente baseada no [VODKA 0.7.5 de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/926b76cb0a931daeb6f8bf04cd99907f4ff2f1cf). Alterações de 15 de dezembro de 2026. Licença GPL-3.0-or-later. Os créditos originais estão em UPSTREAM.md e nos avisos das dependências.
 
 O pacote inclui o lançador Caldas, o motor e os shaders de substituição compilados a partir do código do projeto. O utilizador fornece o jogo e as bibliotecas proprietárias. A primeira utilização pode renovar a cache de shaders. Não é preciso apagá-la. Consulta Launcher.md no pacote ou caldas-launcher/README.md no código-fonte.
 
-## Teste local 0.8.0
+## Teste local 0.8.1
 
-Esta é a primeira versão com numeração independente do Caldas. O lançador usa uma pasta de executáveis própria e mantém o perfil e a cache das versões anteriores. A janela mostra 0.8.0 no rodapé. O valor fixo de oito threads dos perfis anteriores passa para o modo automático. O motor escolhe o número de threads de gravação em função dos processadores lógicos disponíveis. Para comparar os motores com a mesma contagem, podes fixar oito em **Gráficos → Otimizações Caldas**. A preferência do lançador anterior fica intacta. O F9 separa os FPS do motor da taxa de saída com geração de fotogramas quando disponível.
+A 0.8.1 mantém o processamento gráfico da 0.8.0 e atualiza o lançador, o F9, o F10 e o painel de compilação. O ecrã inicial usa a capa da instalação local. A opção **Definições → Capa noturna do Caldas** permite trocar para a cidade ilustrada. O comparador de FPS também reconhece a 0.8.0.
 
-A nova versão combina a gravação direta dos comandos e a cache de recursos do VODKA 0.7.5 com o agrupamento de comandos, a reutilização de referências e a preparação de constantes do Caldas Performance 2. O motor determina na criação de cada pipeline se é preciso consultar listas de recursos e atualizar as caches de SRV e CBV. A preparação de submissões pequenas usa espaço local e guarda as referências durante a operação. O processamento de listas maiores preserva a ordem dos comandos. O motor usa também as alterações da base para distribuir as fases de iluminação, processar texturas em movimento e atualizar as estruturas de ray tracing.
+O lançador usa uma pasta de executáveis própria e mantém o perfil e a cache das versões anteriores. A janela mostra 0.8.1 no rodapé. O valor fixo de oito threads dos perfis anteriores passa para o modo automático. O motor escolhe o número de threads de gravação em função dos processadores lógicos disponíveis. Para comparar os motores com a mesma contagem, podes fixar oito em **Gráficos → Otimizações Caldas**. A preferência do lançador anterior fica intacta. O F9 separa os FPS do motor da taxa de saída com geração de fotogramas quando disponível.
 
-O lançador usa tradução direta por predefinição. O agrupamento opcional de comandos continua disponível em **Gráficos**. Nos testes sintéticos com o novo tradutor, a mediana de sete medições de 480 mil atualizações foi de 3,82 ms sem agrupamento e 4,08 ms com agrupamento. A preparação de constantes em bloco continua ativa nos dois modos. Para 200 mil conjuntos de 16 valores, a mediana foi de 7,21 ms em bloco e 13,51 ms por leitura individual. Estes testes medem operações isoladas. O desempenho durante o jogo depende da carga de cada cena.
+A série 0.8 combina a gravação direta dos comandos e a cache de recursos do VODKA 0.7.5 com o agrupamento de comandos, a reutilização de referências e a preparação de constantes do Caldas Performance 2. O motor determina na criação de cada pipeline se é preciso consultar listas de recursos e atualizar as caches de SRV e CBV. A preparação de submissões pequenas usa espaço local e guarda as referências durante a operação. O processamento de listas maiores preserva a ordem dos comandos. O motor usa também as alterações da base para distribuir as fases de iluminação, processar texturas em movimento e atualizar as estruturas de ray tracing.
+
+O lançador usa tradução direta por predefinição. O agrupamento opcional de comandos continua disponível em **Gráficos**. Nos testes sintéticos da 0.8.0 com o novo tradutor, a mediana de sete medições de 480 mil atualizações foi de 3,82 ms sem agrupamento e 4,08 ms com agrupamento. A preparação de constantes em bloco continua ativa nos dois modos. Para 200 mil conjuntos de 16 valores, a mediana foi de 7,21 ms em bloco e 13,51 ms por leitura individual. Estes testes medem operações isoladas. O desempenho durante o jogo depende da carga de cada cena.
 
 O Caldas mantém a política de arranque da R1 com **Compilação a pedido** desligada. As pipelines desconhecidas ainda podem causar pausas ao visitar uma zona nova. O F9 e a barra de compilação continuam disponíveis em português e inglês.
 
@@ -20,7 +22,7 @@ Mantém as opções de imagem, densidades, geração de fotogramas e limite de F
 
 Fecha o jogo e abre **Comparar-FPS.cmd** com Python 3.10 ou superior. A ferramenta lê os registos locais mais recentes com amostras de pelo menos 3000 desenhos por fotograma. Esta seleção é uma aproximação à jogabilidade. A média dos intervalos completos após a inicialização do DLSS usa o total de fotogramas dividido pelo tempo total. A mediana usa as amostras do motor. Ambas excluem o multiplicador de geração. O pico de VRAM é o maior valor registado após iniciar o DLSS. Os tempos de CPU podem sobrepor-se. A duração da sessão influencia o número de pausas.
 
-A bateria de sete módulos Rust passou 1664 testes, com 51 ignorados na execução padrão. Os quatro testes do comparador passaram. O autoteste do lançador usa ficheiros fictícios. Os testes técnicos não medem FPS nem confirmam a equivalência visual em jogo.
+A bateria de sete módulos Rust passou 1664 testes, com 51 ignorados na execução padrão. Os cinco testes do comparador passaram. O autoteste do lançador usa ficheiros fictícios. Os testes técnicos não medem FPS nem confirmam a equivalência visual em jogo.
 
 ## Histórico de laboratório da versão 0.7.1 R1
 
@@ -74,7 +76,7 @@ cl /nologo /std:c++17 /EHsc /O2 /MD /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR /DNDE
 python -I scripts\build-caldas.py
 ```
 
-O último comando cria uma distribuição de teste em `dist/Caldas-0.8.0`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.8.0`.
+O último comando cria uma distribuição de teste em `dist/Caldas-0.8.1`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.8.1`.
 
 Para isolar regressões no runtime, define `LARP_TEX_LOCAL_INFO=0` ou `LARP_TEX_REUSE_GAPS=0` antes de o iniciar diretamente. Os dois valores a zero repõem a política anterior. O comparador configura ambos automaticamente.
 

@@ -1,8 +1,10 @@
-# Caldas 0.8.0 · Windows x64
+# Caldas 0.8.1 · Windows x64
 
 ## English
 
-Look for **0.8.0** in the footer. For the 60 FPS test, use rendered FPS on F9, keep graphics and frame generation unchanged and repeat the same route for five minutes after the cache warms up. The comparator reports the earlier R1 builds when their logs are available.
+Home uses your local game cover. Turn on **Settings → Caldas night cover** to use the alternate illustration. The F9, F10 and compilation panels use the new palette by default.
+
+Look for **0.8.1** in the footer. For the 60 FPS test, use rendered FPS on F9, keep graphics and frame generation unchanged and repeat the same route for five minutes after the cache warms up. The comparator reports the earlier R1 builds when their logs are available.
 
 Extract the full Windows ZIP to a new folder. Keep **Caldas.exe** beside **runtime**. Close the game and any earlier launcher first. The desktop app needs the .NET 8 Desktop Runtime x64, your VODKA 0.7.5 runtime libraries and your own game files. The target CPU is x86-64-v3. The cover and tile are loaded from your local installation.
 
@@ -19,7 +21,9 @@ Extract the full Windows ZIP to a new folder. Keep **Caldas.exe** beside **runti
 
 ## Português
 
-Confirma **0.8.0** no rodapé. Para testar os 60 FPS, acompanha os FPS renderizados no F9. Mantém os gráficos e a geração de fotogramas iguais e repete o mesmo percurso durante cinco minutos depois de a cache aquecer. O comparador inclui as versões anteriores da R1 quando existem registos.
+O Início usa a capa da instalação local. Ativa **Definições → Capa noturna do Caldas** para usar a ilustração alternativa. A nova paleta aplica-se ao F9, F10 e à barra de compilação.
+
+Confirma **0.8.1** no rodapé. Para testar os 60 FPS, acompanha os FPS renderizados no F9. Mantém os gráficos e a geração de fotogramas iguais e repete o mesmo percurso durante cinco minutos depois de a cache aquecer. O comparador inclui as versões anteriores da R1 quando existem registos.
 
 Extrai o ZIP completo para uma pasta nova. Mantém **Caldas.exe** ao lado de **runtime**. Fecha o jogo e o lançador anterior. Precisas do .NET 8 Desktop Runtime x64, das bibliotecas do VODKA 0.7.5, de um processador compatível com x86-64-v3 e dos teus ficheiros do jogo. A capa e o ícone são lidos da instalação local.
 

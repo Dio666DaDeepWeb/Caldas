@@ -10,7 +10,7 @@ import sys
 def build():
     root = Path(__file__).resolve().parents[1]
     target = root / "target" / "caldas-build"
-    out = root / "dist" / "Caldas-0.8.0"
+    out = root / "dist" / "Caldas-0.8.1"
     if out.exists():
         raise FileExistsError("Move the previous distribution before building another one.")
     env = os.environ.copy()
@@ -21,7 +21,7 @@ def build():
     flags += [f"--remap-path-prefix={src.resolve()}={dst}" for src,dst in paths]
     env.update(CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), CARGO_TARGET_DIR=str(target),
                LARP_OPUS_SRC="../../third-party/opus-1.5.2",
-               VODKA_BUILD_ID="caldas-0.8.0")
+               VODKA_BUILD_ID="caldas-0.8.1")
     subprocess.run(["cargo", "build", "--locked", "--release", "-p", "larp"],
                    env=env, cwd=root, check=True)
     binary = target / "release" / "vodka.exe"

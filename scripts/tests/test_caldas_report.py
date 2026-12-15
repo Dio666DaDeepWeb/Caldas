@@ -17,7 +17,7 @@ class ReportTest(unittest.TestCase):
 
     def session(self, name, build, fps=30, n=10, size="1120x624", batch=1):
         p = self.root / f"{name}-play.log"
-        tag = build if build == "0.8.0" else "0.7.3-8ae22b0-" + build
+        tag = build if build in ("0.8.0", "0.8.1") else "0.7.3-8ae22b0-" + build
         window = "Caldas window: frames=123 list_ms=3.120 prep_ms=7.100 pso_ms=0.210 (per frame, overlapping CPU times)\n"
         line = f"host: {fps}.0 fps, 33.3 ms/frame (1.0 ms preparing), 6000 draws/frame; dropped per frame: 0 without a host pipeline\n"
         p.write_text(
@@ -36,6 +36,11 @@ class ReportTest(unittest.TestCase):
             report["main"](self.root)
         return buf.getvalue()
 
+    def test_previous_caldas_version(self):
+        self.session(1, "0.8.0", 33, batch=0)
+        self.session(2, "0.8.1", 33, batch=0)
+        self.assertIn("Caldas 0.8.1 OFF - Caldas 0.8.0 OFF", self.result())
+
     def test_select_latest_valid_per_version(self):
         self.session(1, "r1")
         self.session(2, "r1-perf1", 31)
@@ -46,24 +51,24 @@ class ReportTest(unittest.TestCase):
         self.assertIsNone(self.session(5, "r2"))
         self.assertIsNone(self.session(6, "r1-perf2", n=0))
         self.session(7, "r1-perf2", 60, batch=0)
-        self.session(8, "0.8.0", 33)
+        self.session(8, "0.8.1", 33)
         out = self.result()
         self.assertIn("6000-7999 draws/frame    +3.00 FPS", out)
         self.assertIn("6000-7999 draws/frame    +2.00 FPS", out)
         self.assertIn("Performance 2 OFF", out)
-        self.assertIn("Caldas 0.8.0 ON - R1 Performance 2 ON", out)
+        self.assertIn("Caldas 0.8.1 ON - R1 Performance 2 ON", out)
         self.assertNotIn("3-play.log", out)
 
     def test_direct_mode_compares_with_previous_and_batched(self):
         self.session(1, "r1-perf2", 31)
-        self.session(2, "0.8.0", 33)
-        self.session(3, "0.8.0", 34, batch=0)
+        self.session(2, "0.8.1", 33)
+        self.session(3, "0.8.1", 34, batch=0)
         out = self.result()
-        self.assertIn("Caldas 0.8.0 OFF - R1 Performance 2 ON", out)
-        self.assertIn("Caldas 0.8.0 OFF - Caldas 0.8.0 ON", out)
+        self.assertIn("Caldas 0.8.1 OFF - R1 Performance 2 ON", out)
+        self.assertIn("Caldas 0.8.1 OFF - Caldas 0.8.1 ON", out)
 
     def test_weighted_windows_ignore_loading_and_menus(self):
-        self.session(1, "0.8.0")
+        self.session(1, "0.8.1")
         p = self.root / "1-play.log"
         s = p.read_text(encoding="utf-8-sig").splitlines()
         sample = s[-1]
@@ -78,9 +83,9 @@ class ReportTest(unittest.TestCase):
 
     def test_suppress_deltas_for_different_dlss_or_short_runs(self):
         self.session(1, "r1")
-        self.session(2, "0.8.0", 33, n=9)
+        self.session(2, "0.8.1", 33, n=9)
         self.assertIn("Too few", self.result())
-        self.session(3, "0.8.0", 33, size="640x360")
+        self.session(3, "0.8.1", 33, size="640x360")
         self.assertIn("DLSS differs", self.result())
         self.assertNotIn("+3.00 FPS", self.result())
 
