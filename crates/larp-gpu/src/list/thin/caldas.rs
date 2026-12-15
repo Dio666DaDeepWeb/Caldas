@@ -1,4 +1,4 @@
-//! Replay contiguous root state writes under the same lock. All payloads
+//! Replay contiguous root state writes on a single recording borrow. All payloads
 //! come from Front::put / put_with. A draw, barrier, upload, cut or close
 //! always returns to the ordinary translator before it can touch the list.
 use super::*;
@@ -111,28 +111,27 @@ mod tests {
         words
     }
 
-    fn replay(words: &[u64], state: &Mutex<crate::draw::State>, batch: bool) -> (u64, usize) {
-        let (mut calls, mut locks) = (0, 0);
+    fn replay(words: &[u64], state: &mut crate::draw::State, batch: bool) -> (u64, usize) {
+        let (mut calls, mut groups) = (0, 0);
         let mut iter = commands(words).peekable();
         while let Some((op, w)) = iter.next() {
             calls += 1;
-            let mut s = state.lock().unwrap();
-            locks += 1;
-            if batch { run(&mut s, (op, w), &mut calls, &mut iter); }
-            else { apply(&mut s, op, w); }
+            groups += 1;
+            if batch { run(state, (op, w), &mut calls, &mut iter); }
+            else { apply(state, op, w); }
         }
-        (calls, locks)
+        (calls, groups)
     }
 
     #[test]
     fn caldas_packets_preserve_order_and_abandonment_checks() {
         let words = sample();
-        let a = Mutex::new(crate::draw::State::default());
-        let b = Mutex::new(crate::draw::State::default());
-        assert_eq!(replay(&words, &a, false), (240, 240));
-        assert_eq!(replay(&words, &b, true), (240, 4));
-        assert_eq!(a.lock().unwrap().caldas_snapshot(), b.lock().unwrap().caldas_snapshot());
-        b.lock().unwrap().caldas_verify_sample();
+        let mut a = crate::draw::State::default();
+        let mut b = crate::draw::State::default();
+        assert_eq!(replay(&words, &mut a, false), (240, 240));
+        assert_eq!(replay(&words, &mut b, true), (240, 4));
+        assert_eq!(a.caldas_snapshot(), b.caldas_snapshot());
+        b.caldas_verify_sample();
         for op in [BARRIER, UPLOAD, Plain::DRAW as u64, Plain::DISPATCH as u64, RESET, CLOSE, COPY_TEXTURE] {
             let mut boundary = vec![];
             append_payload(&mut boundary, G_VIEW, &[0, 1], &[]);
@@ -140,7 +139,7 @@ mod tests {
             append_payload(&mut boundary, G_VIEW, &[0, 2], &[]);
             let mut iter = commands(&boundary).peekable();
             let mut calls = 1;
-            run(&mut b.lock().unwrap(), iter.next().unwrap(), &mut calls, &mut iter);
+            run(&mut b, iter.next().unwrap(), &mut calls, &mut iter);
             assert_eq!(calls, 1);
             assert_eq!(iter.next().unwrap().0, op);
         }
@@ -168,13 +167,13 @@ mod tests {
     #[ignore = "local timing, no GPU or title required"]
     fn caldas_packet_benchmark() {
         let words = sample();
-        let state = Mutex::new(crate::draw::State::default());
+        let mut state = crate::draw::State::default();
         let mut samples = [Vec::new(), Vec::new()];
         for i in 0..12 {
             for j in [i % 2, 1 - i % 2] {
                 let t = std::time::Instant::now();
                 for _ in 0..2000 {
-                    black_box(replay(black_box(&words), &state, j == 1));
+                    black_box(replay(black_box(&words), &mut state, j == 1));
                 }
                 samples[j].push(t.elapsed().as_micros());
             }

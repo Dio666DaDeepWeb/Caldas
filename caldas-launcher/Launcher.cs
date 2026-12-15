@@ -43,7 +43,7 @@ internal sealed partial class Launcher:Window {
     public Launcher(Profile profile,bool testing) {
         p=profile;test=testing;
         Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Skin.xaml")});
-        Title="Caldas Launcher · 0.7.3 R1 Performance 2";FontFamily=new FontFamily("Segoe UI");FontSize=14;
+        Title="Caldas Launcher · 0.8.0";FontFamily=new FontFamily("Segoe UI");FontSize=14;
         Background=Paint(BackgroundInk);Foreground=Paint(Bright);
         Width=Math.Min(1150,SystemParameters.WorkArea.Width-36);
         Height=Math.Min(785,SystemParameters.WorkArea.Height-30);
@@ -134,7 +134,7 @@ internal sealed partial class Launcher:Window {
         var msg=message.Length>0?message:working?T("Session in progress","Sessão em curso"):ok?T("Ready to play","Pronto para jogar"):T("Check your installation in Settings","Verifica a instalação nas Definições");
         var dot=Box(Gap(8,8),message.Length>0?Coral:ok?"#6EE2B2":"#FFBF71",5,0,Clear);
         dot.VerticalAlignment=VerticalAlignment.Center;
-        var footer=Pair(Line(dot,Gap(10),Text(msg,13,Dim)),Line(Text("CALDAS",11,Dim,true),Gap(9),Text("0.7.3  ·  R1 PERF 2",12,Dim),Gap(16),Text("·",16,Dim),Gap(16),IconText("\uE774",14,Dim),Gap(7),Text(p.PT?"PT":"EN",12,Dim,true)));
+        var footer=Pair(Line(dot,Gap(10),Text(msg,13,Dim)),Line(Text("CALDAS",11,Dim,true),Gap(9),Text("0.8.0",12,Dim),Gap(16),Text("·",16,Dim),Gap(16),IconText("\uE774",14,Dim),Gap(7),Text(p.PT?"PT":"EN",12,Dim,true)));
         footer.Margin=new Thickness(32,0,32,0);
         status.Content=new Border{BorderBrush=Paint(Stroke),BorderThickness=new Thickness(0,1,0,0),Child=footer};
     }
@@ -264,6 +264,14 @@ internal sealed partial class Launcher:Window {
         Select(scale,T("Frame generator","Gerador de fotogramas"),"frame_generator","dlss|fsr|xess",true);
         Select(scale,T("Frame generation","Geração de fotogramas"),"frame_generation","off|2x|3x|4x",true,T("Use 2× with FSR or XeSS on NVIDIA.","Usa 2× com FSR ou XeSS em placas NVIDIA."));
         Select(scale,"NVIDIA Reflex","reflex","off|on|boost",true);
+        bool warpDll = new[]{"dlss","streamline"}.Any(dir=>File.Exists(Path.Combine(p.Lib,dir,"nvngx_latewarp.dll")));
+        Select(scale,"Reflex 2 Frame Warp","frame_warp","off|on",true,warpDll
+            ?T("Experimental. Requires RTX and an upscaler. Supports DLSS frame generation.",
+               "Experimental. Requer RTX e ampliação. Compatível com geração de fotogramas DLSS.")
+            :T("Optional. Install Reflex 2 Frame Warp in VODKA → System → Get Runtimes before enabling it.",
+               "Opcional. Antes de ativar, instala o Reflex 2 Frame Warp no VODKA em System → Get Runtimes."));
+        Select(scale,T("Frame Warp reach (°)","Alcance do Frame Warp (°)"),"frame_warp_reach","1.0|1.5|1.9|2.5|3.0|4.0",true,
+            T("Above 1.9°, edges may blur.","Acima de 1,9°, as margens podem ficar desfocadas."));
         Select(scale,T("DLSS preset","Modelo DLSS"),"dlssPreset","default|K|M");
         Select(scale,T("Sharpening","Nitidez"),"upscaler_sharpening","off|0.1|0.2|0.3|0.4|0.5|0.6|0.7|0.8|0.9|1",true);
         var world=Group(body,T("World and effects","Mundo e efeitos"));
@@ -274,12 +282,17 @@ internal sealed partial class Launcher:Window {
         Select(world,T("Traffic density","Densidade do trânsito"),"traffic_density",density,true);
         Select(world,T("Motion blur","Desfoque de movimento"),"motion_blur","off|on",true);
         Select(world,T("Depth of field","Profundidade de campo"),"depth_of_field","off|on",true);
+        Select(world,T("Rain correction","Correção da chuva"),"rain_fix","off|on",true,
+            T("Use rainy weather presets outside missions and cutscenes.",
+              "Ajusta os períodos de chuva fora das missões e das cinemáticas."));
         Select(world,T("Heat haze","Distorção de calor"),"heat_haze","off|on",true);
         var gpu=Group(body,T("Caldas optimizations","Otimizações Caldas"));
         Switch(gpu,T("Reuse texture memory","Reutilizar memória de texturas"),"gaps",T("Place textures in compatible free space before allocating new blocks.","Usa espaço livre compatível antes de pedir mais blocos à placa gráfica."));
         Switch(gpu,T("Per-thread cache","Cache por thread"),"tls",T("Reuse recent texture size and alignment queries.","Reutiliza consultas recentes de tamanho e alinhamento."));
-        Switch(gpu,T("Batch graphics commands","Agrupar comandos gráficos"),"batchState",T("Group consecutive state updates during translation.","Agrupa atualizações consecutivas durante a tradução."));
-        Select(gpu,T("Rendering workers","Threads de renderização"),"workerMode","auto|5|6|7|8");
+        Switch(gpu,T("Batch graphics commands","Agrupar comandos gráficos"),"caldasBatch",T("Optional. Leave off to use direct command translation.","Opcional. Deixa desligado para usar a tradução direta de comandos."));
+        Select(gpu,T("Rendering workers","Threads de renderização"),"caldasWorkers","auto|5|6|7|8",false,
+            T("Auto adapts to the CPU and leaves room for translation threads.",
+              "O modo automático ajusta a carga ao CPU e reserva capacidade para a tradução."));
         Switch(gpu,T("Lazy pipeline compilation","Compilação a pedido"),"lazyPipelines",T("Shorter startup may cause stutter in new areas.","O arranque mais rápido pode causar pausas ao visitar novas zonas."));
     }
     bool Ask(string text)=>MessageBox.Show(this,text,"Caldas",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;

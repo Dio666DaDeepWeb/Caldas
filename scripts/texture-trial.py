@@ -1,4 +1,4 @@
-"""VODKA Caldas 0.7.3 R1 Performance 2. Local Windows A/B runner. GPL-3.0-or-later."""
+"""VODKA Caldas 0.8.0. Local Windows A/B runner. GPL-3.0-or-later."""
 import datetime
 import hashlib
 import json
@@ -143,7 +143,7 @@ def main():
                 shutil.copytree(original / folder, data / folder)
     env = {k:v for k,v in os.environ.items() if not k.upper().startswith("LARP_")}
     toggled = "0" if mode == "A" else "1"
-    env.update(NO_COLOR="1", LARP_LOG="info", LARP_NO_MODS="1",
+    env.update(NO_COLOR="1", LARP_LOG="info", LARP_NO_MODS="1", CALDAS_BATCH_STATE="0",
         LARP_DATA_DIR=str(data.parent), LARP_CACHE_DIR=str(cache),
         LARP_SHADER_REPLACE=str(runtime / "shader-replace"), LARP_GAME_DIR=str(game.parent),
         LARP_DLSS_PATH=str(installed / "dlss"), LARP_STREAMLINE_DIR=str(installed / "streamline"),

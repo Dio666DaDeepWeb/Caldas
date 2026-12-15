@@ -59,6 +59,7 @@ internal sealed partial class Launcher {
         Assert(p.PT&&new Profile(dir).PT,"Portuguese persistence");
         for(int n=0;n<5;n++){Go(n);Capture(dir,"pt-"+n);}
         Go(1);Capture(dir,"pt-gfx",910,645);
+        ((ScrollViewer)page.Content).ScrollToVerticalOffset(595);Capture(dir,"pt-warp",910,645);
         ((ScrollViewer)page.Content).ScrollToBottom();Capture(dir,"pt-performance",910,645);
         Go(4);Capture(dir,"pt-settings");
         Walk<ComboBox>(page).First().SelectedIndex=0;
@@ -68,6 +69,17 @@ internal sealed partial class Launcher {
         var fps=Walk<ComboBox>(page).First(x=>AutomationProperties.GetName(x)=="Frame rate limit");
         fps.SelectedIndex=4;Assert(p.Pic("frame_rate")=="60","fps 60");
         fps.SelectedIndex=0;Assert(p.Pic("frame_rate")=="default","fps default");
+        foreach(var (label,key,expected) in new[]{
+            ("Reflex 2 Frame Warp","frame_warp","on"),
+            ("Frame Warp reach (°)","frame_warp_reach","1.5"),
+            ("Rain correction","rain_fix","on")}) {
+            var choice=Walk<ComboBox>(page).Single(x=>AutomationProperties.GetName(x)==label);
+            Assert(choice.SelectedIndex==0,"default "+key);
+            choice.SelectedIndex=2;
+            Assert(p.Pic(key)==expected,"set "+key);
+            choice.SelectedIndex=0;
+            Assert(p.Pic(key)=="default","clear "+key);
+        }
         File.WriteAllText(p.Ini,original);
         string save=Path.Combine(p.Title,"saves");Directory.CreateDirectory(save);
         var marker=Path.Combine(save,"caldas-fixture");
@@ -93,14 +105,14 @@ internal sealed partial class Launcher {
         p.ToggleMod(p.Plugins().Single());Assert(!p.On("mods"),"master");
         Go(0);Capture(dir,"small",910,645);
         var launch=p.Command(false);
-        Assert(launch.Environment["CALDAS_BATCH_STATE"]=="1","default command batching");
-        Assert(Path.GetFileName(Path.GetDirectoryName(launch.FileName))=="0.7.3-r1-perf2","isolated engine path");
-        p.Set("batchState","0");
-        var single=new Profile(dir).Command(false).Environment;
-        Assert(single["CALDAS_BATCH_STATE"]=="0" && launch.Environment
-            .Where(k=>k.Key.StartsWith("LARP_")).All(k=>single[k.Key]==k.Value)
+        Assert(launch.Environment["CALDAS_BATCH_STATE"]=="0","direct translation by default");
+        Assert(Path.GetFileName(Path.GetDirectoryName(launch.FileName))=="0.8.0","isolated engine path");
+        p.Set("caldasBatch","1");
+        var batched=new Profile(dir).Command(false).Environment;
+        Assert(batched["CALDAS_BATCH_STATE"]=="1" && launch.Environment
+            .Where(k=>k.Key.StartsWith("LARP_")).All(k=>batched[k.Key]==k.Value)
             && File.ReadAllText(p.Ini)==original,"batching switch preserves graphics");
-        p.Set("batchState","1");
+        p.Set("caldasBatch","0");
         Assert(launch.ArgumentList.Contains("--execute")&&launch.Environment["LARP_DATA_DIR"]==p.Data&&launch.Environment["LARP_NO_MODS"]=="1","plan");
         var check=p.Command(true);Assert(!check.ArgumentList.Contains("--execute"),"preflight only");
         foreach(var mode in new[]{"balanced","fast","full"}) {
@@ -112,7 +124,19 @@ internal sealed partial class Launcher {
         }
         Assert(launch.Environment["CALDAS_LANGUAGE"]=="en"&&launch.Environment["LARP_PERF_OVERLAY"]=="mini"
             &&!launch.Environment.ContainsKey("LARP_SUBRENDER_WORKERS")&&!launch.Environment.ContainsKey("LARP_HIDE_PIPELINE_BANNER"),"default HUD");
-        p.Set("lang","pt");p.Set("hudMode","full");p.Set("hudScale","125%");p.Set("showPipelines","0");p.Set("workerMode","6");
+        var legacy=File.ReadAllText(p.Prefs);
+        var old=System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(legacy)!;
+        old.Remove("caldasWorkers");old.Remove("caldasBatch");old["batchState"]="1";
+        old["workerMode"]="8";
+        File.WriteAllText(p.Prefs,System.Text.Json.JsonSerializer.Serialize(old));
+        var migrated=new Profile(dir);
+        Assert(migrated.On("batchState")&&!migrated.On("caldasBatch"),"independent batching on upgrade");
+        Assert(migrated.Get("workerMode")=="8" && migrated.Get("caldasWorkers")=="auto"
+            && !migrated.Command(false).Environment.ContainsKey("LARP_SUBRENDER_WORKERS"),"automatic workers on upgrade");
+        migrated.Set("caldasWorkers","8");
+        Assert(new Profile(dir).Command(false).Environment["LARP_SUBRENDER_WORKERS"]=="8","explicit eight workers");
+        File.WriteAllText(p.Prefs,legacy);
+        p.Set("lang","pt");p.Set("hudMode","full");p.Set("hudScale","125%");p.Set("showPipelines","0");p.Set("caldasWorkers","6");
         var env=new Profile(dir).Command(false).Environment;
         Assert(env["CALDAS_LANGUAGE"]=="pt"&&env["LARP_PERF_OVERLAY"]=="1"&&env["LARP_PANEL_SCALE"]=="125%"
             &&env["LARP_SUBRENDER_WORKERS"]=="6"&&env["LARP_HIDE_PIPELINE_BANNER"]=="1","custom HUD");

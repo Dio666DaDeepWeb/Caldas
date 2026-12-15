@@ -10,7 +10,7 @@ import sys
 def build():
     root = Path(__file__).resolve().parents[1]
     target = root / "target" / "caldas-build"
-    out = root / "dist" / "Caldas-0.7.3-R1-Performance-2"
+    out = root / "dist" / "Caldas-0.8.0"
     if out.exists():
         raise FileExistsError("Move the previous distribution before building another one.")
     env = os.environ.copy()
@@ -21,7 +21,7 @@ def build():
     flags += [f"--remap-path-prefix={src.resolve()}={dst}" for src,dst in paths]
     env.update(CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), CARGO_TARGET_DIR=str(target),
                LARP_OPUS_SRC="../../third-party/opus-1.5.2",
-               VODKA_BUILD_ID="caldas-0.7.3-8ae22b0-r1-perf2")
+               VODKA_BUILD_ID="caldas-0.8.0")
     subprocess.run(["cargo", "build", "--locked", "--release", "-p", "larp"],
                    env=env, cwd=root, check=True)
     binary = target / "release" / "vodka.exe"
@@ -47,7 +47,7 @@ def stage(root, out, binary, shaders):
     runtime = out / "runtime"
     runtime.mkdir(parents=True)
     shutil.copyfile(binary, runtime / "vodka.exe")
-    # Follow the v0.7.3 distribution allowlist. Exclude retired and stale binaries.
+    # Follow the v0.7.5 distribution allowlist. Exclude retired and stale binaries.
     rules = (root / "crates/larp-gpu/src/retired_shaders.rs").read_text(encoding="utf-8")
     retired = set(re.findall(r'"([0-9a-f]{16}\.(?:compute|pixel|vertex|mesh))"', rules))
     if not retired:

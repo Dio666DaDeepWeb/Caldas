@@ -1,22 +1,26 @@
-# Caldas 0.7.3 R1 Performance 2
+# Caldas 0.8.0
 
-Versão comunitária independente baseada no [VODKA 0.7.3 de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/8ae22b02f19c15bf0da60a8f0d4fb076004e88f7). Alterações de 15 de dezembro de 2026. Licença GPL-3.0-or-later. Os créditos originais estão em UPSTREAM.md e nos avisos das dependências.
+Versão comunitária independente baseada no [VODKA 0.7.5 de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/926b76cb0a931daeb6f8bf04cd99907f4ff2f1cf). Alterações de 15 de dezembro de 2026. Licença GPL-3.0-or-later. Os créditos originais estão em UPSTREAM.md e nos avisos das dependências.
 
 O pacote inclui o lançador Caldas, o motor e os shaders de substituição compilados a partir do código do projeto. O utilizador fornece o jogo e as bibliotecas proprietárias. A primeira utilização pode renovar a cache de shaders. Não é preciso apagá-la. Consulta Launcher.md no pacote ou caldas-launcher/README.md no código-fonte.
 
-## Teste local 0.7.3 R1 Performance 2
+## Teste local 0.8.0
 
-O Caldas integra o VODKA 0.7.3 com as alterações de alocação de texturas, cache e preparação dos comandos de desenho. O F9 separa os FPS renderizados da taxa de saída com geração de fotogramas, quando disponível. O painel de compilação mostra o progresso do lote atual. As pré-visualizações usam dados simulados.
+Esta é a primeira versão com numeração independente do Caldas. O lançador usa uma pasta de executáveis própria e mantém o perfil e a cache das versões anteriores. A janela mostra 0.8.0 no rodapé. O valor fixo de oito threads dos perfis anteriores passa para o modo automático. O motor escolhe o número de threads de gravação em função dos processadores lógicos disponíveis. Para comparar os motores com a mesma contagem, podes fixar oito em **Gráficos → Otimizações Caldas**. A preferência do lançador anterior fica intacta. O F9 separa os FPS do motor da taxa de saída com geração de fotogramas quando disponível.
 
-A Performance 2 calcula uma vez por shader quais as constantes que ocupam posições seguidas na origem e no destino. Lê os valores atuais em cada desenho. A área de destino começa preenchida com zeros. O plano pode omitir uma escrita fixa de zero se a posição ainda estiver intacta. Uma escrita posterior sobre uma posição já usada mantém-se, mesmo que escreva zero. Os contadores de chamadas passam a usar os mesmos blocos de memória separados por thread que os contadores de desenhos concluídos. A opção de agrupar comandos continua a controlar apenas o agrupamento introduzido na primeira Performance.
+A nova versão combina a gravação direta dos comandos e a cache de recursos do VODKA 0.7.5 com o agrupamento de comandos, a reutilização de referências e a preparação de constantes do Caldas Performance 2. O motor determina na criação de cada pipeline se é preciso consultar listas de recursos e atualizar as caches de SRV e CBV. A preparação de submissões pequenas usa espaço local e guarda as referências durante a operação. O processamento de listas maiores preserva a ordem dos comandos. O motor usa também as alterações da base para distribuir as fases de iluminação, processar texturas em movimento e atualizar as estruturas de ray tracing.
 
-Os registos incluem a média por fotograma do tempo de preparação, tradução e espera em intervalos de cerca de cinco segundos. Os tempos abrangem trabalho simultâneo e não devem ser somados. A linha de FPS do motor é uma amostra de cerca de um segundo no fim de cada intervalo. O comparador apresenta medianas das amostras e diferenças por número de chamadas de desenho quando há pelo menos cinco amostras no mesmo intervalo em cada versão. Mesmo com contagens semelhantes, o custo da cena pode variar. A meta de 60 FPS corresponde a 16,67 ms por fotograma antes da geração.
+O lançador usa tradução direta por predefinição. O agrupamento opcional de comandos continua disponível em **Gráficos**. Nos testes sintéticos com o novo tradutor, a mediana de sete medições de 480 mil atualizações foi de 3,82 ms sem agrupamento e 4,08 ms com agrupamento. A preparação de constantes em bloco continua ativa nos dois modos. Para 200 mil conjuntos de 16 valores, a mediana foi de 7,21 ms em bloco e 13,51 ms por leitura individual. Estes testes medem operações isoladas. O desempenho durante o jogo depende da carga de cada cena.
 
-O tradutor agrupa escritas consecutivas no estado gráfico sem atravessar desenhos, cópias ou barreiras. Mantém as verificações de cancelamento. Reutiliza referências a objetos durante a gravação, evita cópias e alocações temporárias e calcula uma vez por pipeline os requisitos de acesso às listas. Mantém a política de compilação da R1 e as definições de imagem. Para isolar o agrupamento, desativa **Gráficos → Otimizações Caldas → Agrupar comandos gráficos** antes de iniciar uma nova sessão.
+O Caldas mantém a política de arranque da R1 com **Compilação a pedido** desligada. As pipelines desconhecidas ainda podem causar pausas ao visitar uma zona nova. O F9 e a barra de compilação continuam disponíveis em português e inglês.
 
-Para comparar com a R1 original ou com a primeira Performance, usa o mesmo save, percurso, câmara e definições nas duas versões, com a cache já aquecida. Repete durante cinco minutos em cada versão e alterna a ordem. Fecha o jogo e abre **Comparar-FPS.cmd** com Python 3.10 ou superior. A ferramenta lê os registos locais mais recentes de cada versão com amostras de pelo menos 3000 desenhos por fotograma. Esta seleção é uma aproximação à jogabilidade. A mediana usa as leituras do motor sem multiplicador de geração. O total de pausas depende da duração e dos limites de registo. O comparador verifica o modo DLSS quando disponível. Confirma manualmente as restantes opções e compara imagens na mesma posição.
+### Como comparar
 
-Passaram 1168 testes Rust em cinco pacotes, com 44 ignorados na execução padrão. O autoteste do lançador usa ficheiros fictícios. Não houve sessão de jogo. Faltam comparar os FPS, a VRAM e a qualidade visual no mesmo percurso. Os 96 shaders DXIL foram compilados localmente com DXC 1.9. O pacote inclui também os 86 ficheiros auxiliares da versão de origem.
+Mantém as opções de imagem, densidades, geração de fotogramas e limite de FPS iguais às da Performance 2. Usa o mesmo save e a mesma câmara. Depois de a cache aquecer, repete o percurso durante cinco minutos. Para comparar as imagens, escolhe a mesma posição, hora do dia e condições meteorológicas. Não atives o Frame Warp nem a correção de chuva durante esta comparação. A meta é atingir 60 FPS renderizados, aproximadamente 16,67 ms por fotograma.
+
+Fecha o jogo e abre **Comparar-FPS.cmd** com Python 3.10 ou superior. A ferramenta lê os registos locais mais recentes com amostras de pelo menos 3000 desenhos por fotograma. Esta seleção é uma aproximação à jogabilidade. A média dos intervalos completos após a inicialização do DLSS usa o total de fotogramas dividido pelo tempo total. A mediana usa as amostras do motor. Ambas excluem o multiplicador de geração. O pico de VRAM é o maior valor registado após iniciar o DLSS. Os tempos de CPU podem sobrepor-se. A duração da sessão influencia o número de pausas.
+
+A bateria de sete módulos Rust passou 1664 testes, com 51 ignorados na execução padrão. Os quatro testes do comparador passaram. O autoteste do lançador usa ficheiros fictícios. Os testes técnicos não medem FPS nem confirmam a equivalência visual em jogo.
 
 ## Histórico de laboratório da versão 0.7.1 R1
 
@@ -52,7 +56,7 @@ No Windows, a pasta de teste contém `Testar-Caldas.cmd`, `texture-trial.py` e `
 1. Fecha o jogo. Abre `Testar-Caldas.cmd`. A opção **V** verifica a ligação dos módulos sem executar o jogo. **O** usa o motor da instalação VODKA com os mesmos shaders de substituição do teste e uma cache separada. **B** inicia o Caldas. **C** compara O com B. **A** inicia o mesmo binário com as duas alterações desligadas. **R** compara as últimas sessões A e B.
 2. Deixa a cache de teste aquecer. Repete o mesmo percurso na cidade com o mesmo save e câmara durante cerca de cinco minutos. Para reduzir a influência da ordem, faz uma segunda comparação pela ordem inversa. Mantém as definições e a geração de fotogramas iguais. Fecha o jogo normalmente entre sessões.
 3. Usa F9 para conferir a resolução interna e os tempos de fotograma. Compara também capturas paradas no mesmo ponto. Procura texturas ausentes, cintilação e diferenças de detalhe. Uma sessão longa ajuda a detetar retenção de memória.
-4. As sessões ficam em `%LOCALAPPDATA%\CaldasTextureLab1`. Cada arranque A/B copia o perfil e os saves locais. O progresso do teste fica separado. A cache de teste é partilhada entre A e B. O usa uma pasta independente. Cada cache e pode ocupar vários GB. Os mods ficam desligados no teste. O comparador lê parte das opções do lançador e destina-se a comparar A e B entre si. Não substitui o lançador normal.
+4. As sessões ficam em `%LOCALAPPDATA%\CaldasTextureLab1`. Cada arranque A/B copia o perfil e os saves locais. O progresso do teste fica separado. A cache de teste é partilhada entre A e B. O usa uma pasta independente. Cada cache pode ocupar vários GB. Os mods ficam desligados no teste. O comparador lê parte das opções do lançador e destina-se a comparar A e B entre si. Não substitui o lançador normal.
 
 A mediana usa amostras de FPS reportados pelo motor com pelo menos 3000 chamadas de desenho por fotograma. Não se aplica o multiplicador de geração. A VRAM corresponde ao maior `card_mb` registado depois de iniciar DLSS. Os picos entre leituras podem escapar. Não partilhes o diretório de testes, os registos completos ou os saves. Para reportar um resultado basta indicar hardware, controlador, percurso, opções, duração e estatísticas agregadas.
 
@@ -61,7 +65,7 @@ A mediana usa amostras de FPS reportados pelo motor com pelo menos 3000 chamadas
 Em Windows x64 usa as ferramentas de compilação indicadas em UPSTREAM.md, incluindo DXC e Visual Studio com C++, e instala o SDK .NET 8 e Python 3.10+. Na raiz do código, executa estes comandos numa consola de desenvolvimento x64.
 
 ```powershell
-cargo test --locked -p larp-core -p larp-gpu -p larp-pipeline -p larp -p larp-formats --lib --bins -- --test-threads=1
+cargo test --locked -p larp-core -p larp-gpu -p larp-pipeline -p larp -p larp-formats -p larp-game -p larp-shader --lib --bins -- --test-threads=1
 cargo test --locked --config profile.test.package.larp-gpu.opt-level=3 -p larp-gpu --lib caldas_packet_benchmark -- --ignored --nocapture --test-threads=1
 cargo test --locked --config profile.test.package.larp-gpu.opt-level=3 -p larp-gpu --lib caldas_words_benchmark -- --ignored --nocapture --test-threads=1
 python -I scripts/tests/test_caldas_report.py
@@ -70,7 +74,7 @@ cl /nologo /std:c++17 /EHsc /O2 /MD /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR /DNDE
 python -I scripts\build-caldas.py
 ```
 
-O último comando cria uma distribuição de teste em `dist/Caldas-0.7.3-R1-Performance-2`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.7.3-8ae22b0-r1-perf2`.
+O último comando cria uma distribuição de teste em `dist/Caldas-0.8.0`. Usa a opção de remapeamento de caminhos do Rust e recusa um executável que contenha os caminhos locais verificados. Inspeciona o conteúdo final antes de o partilhares. O compilador pode gravar caminhos de outras dependências. A compilação local de desenvolvimento usou `cargo build --offline --locked --release -p larp` com remapeamento de caminhos e alvo x86-64-v3 e `VODKA_BUILD_ID=caldas-0.8.0`.
 
 Para isolar regressões no runtime, define `LARP_TEX_LOCAL_INFO=0` ou `LARP_TEX_REUSE_GAPS=0` antes de o iniciar diretamente. Os dois valores a zero repõem a política anterior. O comparador configura ambos automaticamente.
 

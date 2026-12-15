@@ -132,11 +132,14 @@ internal sealed class Profile {
             values["hudMode"]="mini";
             Set("mods","0");
         }
-        values.TryAdd("workerMode", Get("subrenderWorkers","auto"));
+        // The original launcher imported its default of eight as a fixed
+        // override. Give Caldas its own preference and keep the old one for rollback.
+        var legacyWorkers=Get("workerMode",Get("subrenderWorkers","auto"));
+        values.TryAdd("caldasWorkers",legacyWorkers is "5" or "6" or "7" ? legacyWorkers : "auto");
         values.TryAdd("hudMode", On("perfOverlay")?"mini":"off");
         values.TryAdd("showPipelines","1");
         values.TryAdd("hudScale","default");
-        values.TryAdd("batchState","1");
+        values.TryAdd("caldasBatch","0");
         if(Get("prepareMode") is not ("fast" or "balanced" or "full"))values["prepareMode"]="balanced";
         if(!Directory.Exists(Title)) {
             string temp=Path.Combine(Data,"initial-"+Guid.NewGuid().ToString("N"));
@@ -252,7 +255,7 @@ internal sealed class Profile {
                 throw new IOException(T("Incomplete shader package. Extract the entire ZIP.","Shaders incompletos. Extrai o ZIP completo."));
         var bins=Path.Combine(Root,"bin");
         Directory.CreateDirectory(bins);Plain(bins);
-        var bin=Path.Combine(bins,"0.7.3-r1-perf2");
+        var bin=Path.Combine(bins,"0.8.0");
         Directory.CreateDirectory(Path.Combine(bin,"D3D12"));Plain(bin);Plain(Path.Combine(bin,"D3D12"));
         var exe=Path.Combine(bin,"vodka.exe");
         Stage(Engine,exe);
@@ -268,9 +271,9 @@ internal sealed class Profile {
         foreach(var dir in new[]{"dlss","fsr","xess","streamline"})E(dir.ToUpperInvariant()+(dir=="streamline"?"_DIR":"_PATH"),Path.Combine(Lib,dir));
         E("TEX_LOCAL_INFO",Get("tls"));E("TEX_REUSE_GAPS",Get("gaps"));
         E("RESOLUTION",Get("resolution"));E("RT","hardware");
-        if(Get("workerMode")!="auto")E("SUBRENDER_WORKERS",Get("workerMode"));
+        if(Get("caldasWorkers")!="auto")E("SUBRENDER_WORKERS",Get("caldasWorkers"));
         env["CALDAS_LANGUAGE"]=PT?"pt":"en";
-        env["CALDAS_BATCH_STATE"]=On("batchState")?"1":"0";
+        env["CALDAS_BATCH_STATE"]=On("caldasBatch")?"1":"0";
         E("PERF_OVERLAY",Get("hudMode") switch{"mini"=>"mini","full"=>"1",_=>"0"});
         if(Get("hudScale")!="default")E("PANEL_SCALE",Get("hudScale"));
         if(!On("showPipelines"))E("HIDE_PIPELINE_BANNER","1");

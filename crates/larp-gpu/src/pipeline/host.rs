@@ -917,7 +917,7 @@ pub(crate) struct HostPipeline {
     /// Vertex, then pixel stage, or the compute stage.
     pub(crate) stages: Vec<Stage>,
     /// Immutable after shader translation. Hot binds need only one load.
-    pub(crate) needs_list_context: bool,
+    pub(crate) bind_needs: BindNeeds,
     /// The vertex buffer slots it reads (bit per slot).
     pub(crate) slots: u32,
     pub(crate) inputs: Arc<[Input]>,
@@ -973,14 +973,28 @@ fn refuse(reason: &'static str, shaders: &[Arc<Shader>]) -> Option<HostPipeline>
     None
 }
 
-fn needs_list_context(stages: &[Stage]) -> bool {
-    stages.iter().any(|s| {
-        s.plan.lists
-            || !s.promoted_table_srvs.is_empty()
-            || s.promoted_bundle.is_some()
-            || !s.promoted_table_uavs.is_empty()
-            || s.promoted_uav_bundle.is_some()
-    })
+/// Immutable stage requirements, derived only after all promotions are final.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) struct BindNeeds {
+    pub(crate) list: bool,
+    pub(crate) srv: bool,
+    pub(crate) cbv: bool,
+}
+
+impl BindNeeds {
+    fn of(stages: &[Stage]) -> Self {
+        let mut needs = Self::default();
+        for s in stages {
+            needs.list |= s.plan.lists
+                || !s.promoted_table_srvs.is_empty()
+                || s.promoted_bundle.is_some()
+                || !s.promoted_table_uavs.is_empty()
+                || s.promoted_uav_bundle.is_some();
+            needs.srv |= !s.promoted_srvs.is_empty();
+            needs.cbv |= !s.promoted_cbvs.is_empty();
+        }
+        needs
+    }
 }
 
 impl HostPipeline {
@@ -1680,7 +1694,7 @@ impl HostPipeline {
                 root,
                 pso_unk,
                 root_unk,
-                needs_list_context: needs_list_context(&bound),
+                bind_needs: BindNeeds::of(&bound),
                 stages: bound,
                 name: format!("{shaders:?}").into(),
                 slots: 0,
@@ -1748,7 +1762,7 @@ impl HostPipeline {
                 root,
                 pso_unk,
                 root_unk,
-                needs_list_context: needs_list_context(&bound),
+                bind_needs: BindNeeds::of(&bound),
                 stages: bound,
                 name: format!("{shaders:?}").into(),
                 slots: 0,
@@ -1897,7 +1911,7 @@ impl HostPipeline {
             root,
             pso_unk,
             root_unk,
-            needs_list_context: needs_list_context(&bound),
+            bind_needs: BindNeeds::of(&bound),
             stages: bound,
             name: format!("{shaders:?}").into(),
             slots: if zero_gs_rect { 0 } else { g.slots() },
@@ -2588,7 +2602,23 @@ mod tests {
                 ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
             },
         ];
-        let flags = root_flags(false, true, true, false, true);
+        let mut flags = root_flags(false, true, true, false, true);
+        // The test executable uses the system serializer. Older Windows 10
+        // versions support mesh visibility but reject SM 6.6 heap indexing.
+        // Probe those two flags alone so an invalid mesh layout still fails.
+        let heap_flags = D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED
+            | D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED;
+        let probe = D3D12_VERSIONED_ROOT_SIGNATURE_DESC {
+            Version: D3D_ROOT_SIGNATURE_VERSION_1_1,
+            Anonymous: D3D12_VERSIONED_ROOT_SIGNATURE_DESC_0 {
+                Desc_1_1: D3D12_ROOT_SIGNATURE_DESC1 { Flags: heap_flags, ..Default::default() },
+            },
+        };
+        // SAFETY: the empty signature has no parameter or sampler pointers to follow.
+        if let Err(e) = unsafe { D3D12SerializeVersionedRootSignature(&probe, &mut None, None) } {
+            assert_eq!(e.code(), windows::Win32::Foundation::E_INVALIDARG);
+            flags &= !heap_flags;
+        }
         let desc = D3D12_VERSIONED_ROOT_SIGNATURE_DESC {
             Version: D3D_ROOT_SIGNATURE_VERSION_1_1,
             Anonymous: D3D12_VERSIONED_ROOT_SIGNATURE_DESC_0 {
